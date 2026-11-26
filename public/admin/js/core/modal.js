@@ -2,7 +2,7 @@
 function modal(title, body, actions = [], wide) {
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal ${wide ? (wide === 'xwide' ? 'wide xwide' : 'wide') : ''}" role="dialog" aria-modal="true"><div class="modal-h"><h3>${title}</h3><button type="button" aria-label="Close" data-x>&times;</button></div><div class="modal-b">${body}<div class="err" data-err></div></div><div class="modal-f"></div></div>`;
+  bg.innerHTML = `<div class="modal ${wide ? (wide === 'xwide' ? 'wide xwide' : wide === true || wide === 'wide' ? 'wide' : wide) : ''}" role="dialog" aria-modal="true"><div class="modal-h"><h3>${title}</h3><button type="button" aria-label="Close" data-x>&times;</button></div><div class="modal-b">${body}<div class="err" data-err></div></div><div class="modal-f"></div></div>`;
   const f = $('.modal-f', bg),
     close = () => {
       bg.remove();

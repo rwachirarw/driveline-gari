@@ -29,11 +29,14 @@ const SOURCING_TEXT = [
   'logbook_no' => 40,
   'seller_name' => 120,
   'seller_id_no' => 40,
+  'seller_kra' => 20,
   'seller_address' => 200,
   'owner_name' => 120,
   'owner_id_no' => 40,
+  'owner_kra' => 20,
   'buyer_name' => 120,
   'buyer_id_no' => 40,
+  'buyer_kra' => 20,
   'arrangement' => 500,
   'remarks' => 1000,
 ];
@@ -66,7 +69,7 @@ function sourcing_missing(array $r): array
     'logbook_no' => 'logbook number',
     'color' => 'colour',
     'seller_name' => "seller's full name",
-    'seller_id_no' => "seller's national ID or KRA PIN",
+    'seller_id_no' => "seller's national ID",
     'seller_phone' => "seller's phone number",
     'arrangement' => 'payment arrangement',
     'agreement_file' => 'signed agreement',
@@ -195,7 +198,7 @@ function sourcing_list(): array
     $paid[(int) $p['car_id']] = (float) $p['paid'];
   }
   return array_map(function ($r) use ($paid) {
-    foreach (['id', 'car_id', 'year', 'created_by', 'approved_by'] as $k) {
+    foreach (['id', 'car_id', 'year', 'created_by', 'approved_by', 'agreement_size'] as $k) {
       $r[$k] = $r[$k] === null ? null : (int) $r[$k];
     }
     foreach (['agreed_price', 'deposit', 'commission'] as $k) {
@@ -207,9 +210,11 @@ function sourcing_list(): array
       $r['agreed_price'] === null ? null : max(0, $r['agreed_price'] - (float) $r['deposit']);
     $r['paid'] = $r['car_id'] ? $paid[$r['car_id']] ?? 0.0 : 0.0;
     $r['owed'] = $r['agreed_price'] === null ? null : max(0, $r['agreed_price'] - $r['paid']);
+    $r['car_status'] = $r['car_status'] ?? null;
     unset($r['deleted_at']);
     return $r;
   }, rows(
-    'SELECT s.*, u.name AS by_name FROM sourcings s LEFT JOIN users u ON u.id = s.created_by WHERE s.deleted_at IS NULL ORDER BY s.id DESC',
+    'SELECT s.*, u.name AS by_name, e.name AS edited_name, c.status AS car_status FROM sourcings s LEFT JOIN users u ON u.id = s.created_by
+      LEFT JOIN users e ON e.id = s.updated_by LEFT JOIN cars c ON c.id = s.car_id AND c.deleted_at IS NULL WHERE s.deleted_at IS NULL ORDER BY s.id DESC',
   ));
 }

@@ -138,12 +138,283 @@ function do_login(string $email, string $pass, bool $remember = false): array
   audit('login', 'user', (int) $u['id']);
   return current_user();
 }
+/** The password rules shown on the reset screen: 8+ characters, upper and lower case, a number
+    and a special character. */
 function check_password_strength(string $p): void
 {
   if (strlen($p) < 8) {
     fail('Password must be at least 8 characters.');
   }
-  if (!preg_match('/[A-Za-z]/', $p) || !preg_match('/\d/', $p)) {
-    fail('Password must contain letters and numbers.');
+  if (!preg_match('/[A-Z]/', $p) || !preg_match('/[a-z]/', $p)) {
+    fail('Password must include an uppercase and a lowercase letter.');
   }
+  if (!preg_match('/\d/', $p)) {
+    fail('Password must include a number.');
+  }
+  if (!preg_match('/[^A-Za-z0-9]/', $p)) {
+    fail('Password must include a special character, e.g. @ # $ %.');
+  }
+}
+
+/* ---------- forgotten passwords: a one-time link by e-mail ---------- */
+const RESET_MINUTES = 60;
+function app_url(): string
+{
+  $u = rtrim((string) ($GLOBALS['config']['app_url'] ?? ''), '/');
+  if ($u === '') {
+    $u = (is_https() ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+  }
+  return $u;
+}
+/** Mail settings from config.php. Password-reset emails go out through Resend
+    ('resend' => ['api_key', 'from']), else an SMTP mailbox ('smtp' => [...]), else PHP mail(),
+    which this hosting has switched off. */
+function mail_ready(): bool
+{
+  $c = $GLOBALS['config'];
+  if (!empty($c['resend']['api_key'])) {
+    return true;
+  }
+  $smtp = $c['smtp'] ?? null;
+  return (is_array($smtp) && !empty($smtp['host']) && !empty($smtp['user']) && isset($smtp['pass'])) ||
+    function_exists('mail');
+}
+function mail_from(): string
+{
+  $c = $GLOBALS['config'];
+  if (!empty($c['resend']['api_key']) && !empty($c['resend']['from'])) {
+    // 'Name <address>' or a bare address
+    return preg_match('/<([^>]+)>/', (string) $c['resend']['from'], $m) ? $m[1] : (string) $c['resend']['from'];
+  }
+  if (!empty($c['mail_from'])) {
+    return (string) $c['mail_from'];
+  }
+  if (!empty($c['smtp']['user']) && str_contains((string) $c['smtp']['user'], '@')) {
+    return (string) $c['smtp']['user'];
+  }
+  $host = parse_url(app_url(), PHP_URL_HOST) ?: 'localhost';
+  return 'no-reply@' . preg_replace('/^(www|test)\.(?=.+\..+\.)/', '', $host);
+}
+function send_mail(string $to, string $subject, string $text): bool
+{
+  $from = mail_from();
+  $name = setting('business_name', 'Car yard');
+  $headers = [
+    'From: ' . mb_encode_mimeheader($name) . " <$from>",
+    "Reply-To: $from",
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+  ];
+  $resend = $GLOBALS['config']['resend'] ?? null;
+  if (is_array($resend) && !empty($resend['api_key'])) {
+    $sender = !empty($resend['from']) && str_contains((string) $resend['from'], '<')
+      ? (string) $resend['from']
+      : "$name <$from>";
+    return resend_send((string) $resend['api_key'], $sender, $to, $subject, $text);
+  }
+  $smtp = $GLOBALS['config']['smtp'] ?? null;
+  if (is_array($smtp) && !empty($smtp['host'])) {
+    return smtp_send($smtp, $from, $to, mb_encode_mimeheader($subject), $headers, $text);
+  }
+  if (!function_exists('mail')) {
+    error_log('[gari mail] no SMTP settings and mail() is disabled');
+    return false;
+  }
+  return @mail($to, mb_encode_mimeheader($subject), $text, implode("\r\n", $headers), "-f$from");
+}
+/** Send through Resend's API (https://resend.com). The sender's domain must be verified in Resend. */
+function resend_send(string $key, string $from, string $to, string $subject, string $text): bool
+{
+  $body = json_encode(
+    ['from' => $from, 'to' => [$to], 'subject' => $subject, 'text' => $text],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+  );
+  $headers = ["Authorization: Bearer $key", 'Content-Type: application/json', 'User-Agent: shilingi-gari'];
+  $status = 0;
+  $res = '';
+  if (function_exists('curl_init')) {
+    $ch = curl_init('https://api.resend.com/emails');
+    curl_setopt_array($ch, [
+      CURLOPT_POST => true,
+      CURLOPT_POSTFIELDS => $body,
+      CURLOPT_HTTPHEADER => $headers,
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_TIMEOUT => 15,
+      CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    $res = (string) curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    if ($status === 0) {
+      $res = curl_error($ch);
+    }
+    curl_close($ch);
+  } else {
+    $ctx = stream_context_create([
+      'http' => [
+        'method' => 'POST',
+        'header' => implode("\r\n", $headers),
+        'content' => $body,
+        'timeout' => 15,
+        'ignore_errors' => true,
+      ],
+    ]);
+    $res = (string) @file_get_contents('https://api.resend.com/emails', false, $ctx);
+    foreach ($http_response_header ?? [] as $h) {
+      if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) {
+        $status = (int) $m[1];
+      }
+    }
+  }
+  if ($status >= 200 && $status < 300) {
+    return true;
+  }
+  error_log("[gari mail] Resend HTTP $status: " . mb_substr(trim($res), 0, 300));
+  return false;
+}
+/** A minimal SMTP client: SSL on 465, STARTTLS on 587 (or 'secure' => 'ssl' | 'tls'), AUTH LOGIN. */
+function smtp_send(array $c, string $from, string $to, string $subject, array $headers, string $body): bool
+{
+  $host = (string) $c['host'];
+  $port = (int) ($c['port'] ?? 465);
+  $secure = (string) ($c['secure'] ?? ($port === 465 ? 'ssl' : 'tls'));
+  $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true]]);
+  $fp = @stream_socket_client(
+    ($secure === 'ssl' ? 'ssl://' : 'tcp://') . "$host:$port",
+    $errno,
+    $err,
+    15,
+    STREAM_CLIENT_CONNECT,
+    $ctx,
+  );
+  if (!$fp) {
+    error_log("[gari mail] connect $host:$port failed: $err");
+    return false;
+  }
+  stream_set_timeout($fp, 15);
+  $read = function () use ($fp): string {
+    $out = '';
+    while (($line = fgets($fp, 515)) !== false) {
+      $out .= $line;
+      if (strlen($line) < 4 || $line[3] === ' ') {
+        break;
+      }
+    }
+    return $out;
+  };
+  $cmd = function (?string $line, array $ok) use ($fp, $read): string {
+    if ($line !== null) {
+      fwrite($fp, $line . "\r\n");
+    }
+    $r = $read();
+    if (!in_array((int) substr($r, 0, 3), $ok, true)) {
+      throw new RuntimeException(trim(preg_replace('/AUTH.*|[A-Za-z0-9+\/=]{16,}/', '…', (string) $line) . ' -> ' . $r));
+    }
+    return $r;
+  };
+  try {
+    $me = parse_url(app_url(), PHP_URL_HOST) ?: 'localhost';
+    $cmd(null, [220]);
+    $cmd("EHLO $me", [250]);
+    if ($secure === 'tls') {
+      $cmd('STARTTLS', [220]);
+      if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT)) {
+        throw new RuntimeException('STARTTLS failed');
+      }
+      $cmd("EHLO $me", [250]);
+    }
+    $cmd('AUTH LOGIN', [334]);
+    $cmd(base64_encode((string) $c['user']), [334]);
+    $cmd(base64_encode((string) $c['pass']), [235]);
+    $cmd("MAIL FROM:<$from>", [250]);
+    $cmd("RCPT TO:<$to>", [250, 251]);
+    $cmd('DATA', [354]);
+    $msg = implode("\r\n", array_merge(
+      ["To: <$to>", "Subject: $subject", 'Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . "@$me>"],
+      $headers,
+    )) . "\r\n\r\n" . preg_replace('/^\./m', '..', str_replace(["\r\n", "\n"], ["\n", "\r\n"], $body));
+    $cmd($msg . "\r\n.", [250]);
+    $cmd('QUIT', [221]);
+    fclose($fp);
+    return true;
+  } catch (Throwable $e) {
+    error_log('[gari mail] ' . $e->getMessage());
+    @fclose($fp);
+    return false;
+  }
+}
+/** Start a reset. Says nothing about whether the address has an account. */
+function reset_request(string $email): void
+{
+  $email = strtolower(trim($email));
+  if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    fail('Enter a valid email address.');
+  }
+  if (!mail_ready()) {
+    fail('Password reset by email is not set up yet. Ask the owner to reset your password under Staff.', 503);
+  }
+  $ip = client_ip();
+  $recent = (int) val(
+    'SELECT COUNT(*) FROM password_resets WHERE ip = ? AND created_at > (NOW() - INTERVAL 1 HOUR)',
+    [$ip],
+  );
+  if ($recent >= 5) {
+    fail('Too many reset requests. Please wait an hour and try again.', 429);
+  }
+  $u = row('SELECT id, name, email, active FROM users WHERE email = ?', [$email]);
+  if (!$u || !$u['active']) {
+    usleep(300000);
+    return;
+  }
+  // a new link replaces any earlier one
+  q('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL', [$u['id']]);
+  $token = bin2hex(random_bytes(32));
+  insert('password_resets', [
+    'user_id' => $u['id'],
+    'token_hash' => hash('sha256', $token),
+    'ip' => $ip,
+    'expires_at' => date('Y-m-d H:i:s', time() + RESET_MINUTES * 60),
+  ]);
+  $biz = setting('business_name', 'Car yard');
+  $link = app_url() . '/admin/?reset=' . $token;
+  $first = explode(' ', (string) $u['name'])[0];
+  $sent = send_mail(
+    $u['email'],
+    "Reset your $biz password",
+    "Hello $first,\n\nWe received a request to reset the password for your $biz account.\n\n" .
+      "Open this link to set a new password (it works once and expires in " . RESET_MINUTES . " minutes):\n$link\n\n" .
+      "If you did not ask for this, ignore this email. Your password stays the same.\n\n$biz",
+  );
+  if (!$sent) {
+    q('UPDATE password_resets SET used_at = NOW() WHERE token_hash = ?', [hash('sha256', $token)]);
+    fail('The reset email could not be sent just now. Please try again later or ask the owner.', 503);
+  }
+  audit('password_reset_request', 'user', (int) $u['id']);
+}
+/** The unused, unexpired reset row for a token, or a failure. */
+function reset_row(string $token): array
+{
+  if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+    fail('This reset link is not valid. Request a new one.', 410);
+  }
+  $r = row(
+    'SELECT r.*, u.email FROM password_resets r JOIN users u ON u.id = r.user_id AND u.active = 1 WHERE r.token_hash = ?',
+    [hash('sha256', $token)],
+  );
+  if (!$r || $r['used_at'] !== null) {
+    fail('This reset link has already been used. Request a new one.', 410);
+  }
+  if (strtotime((string) $r['expires_at']) < time()) {
+    fail('This reset link has expired. Request a new one.', 410);
+  }
+  return $r;
+}
+function reset_finish(string $token, string $pass): void
+{
+  $r = reset_row($token);
+  check_password_strength($pass);
+  update('users', ['password_hash' => password_hash($pass, PASSWORD_DEFAULT)], 'id = ?', [$r['user_id']]);
+  update('password_resets', ['used_at' => date('Y-m-d H:i:s')], 'id = ?', [$r['id']]);
+  q('DELETE FROM login_attempts WHERE email = ? AND success = 0', [$r['email']]);
+  audit('password_reset', 'user', (int) $r['user_id']);
 }

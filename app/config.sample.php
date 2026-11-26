@@ -11,6 +11,14 @@ return [
   'app_url' => 'https://test.driveline.shilingilabs.co.ke',
   // One-time key for setup.php (creates the first owner account). Use 20+ random characters.
   'setup_key' => 'CHANGE-ME-TO-A-LONG-RANDOM-STRING',
+  // Password-reset emails go out through Resend (https://resend.com). Create an API key with
+  // "Sending access" and verify the sender's domain in Resend first.
+  'resend' => [
+    'api_key' => 're_CHANGE-ME',
+    'from' => 'Driveline Motors <no-reply@example.co.ke>',
+  ],
+  // Fallback if Resend is not set: an SMTP mailbox (port 465 SSL or 587 STARTTLS).
+  // 'smtp' => ['host' => 'mail.example.co.ke', 'port' => 465, 'user' => 'no-reply@example.co.ke', 'pass' => 'CHANGE-ME'],
   'timezone' => 'Africa/Nairobi',
   'debug' => false,
 ];

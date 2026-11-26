@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 function column_exists(string $table, string $col): bool
 {
@@ -176,6 +176,30 @@ function migrate(): void
         db()->exec("ALTER TABLE cars ADD COLUMN $c $def");
       }
     }
+  }
+  if ($v < 7) {
+    // v7: KRA PINs and the owner's phone on sourcing records, file size of the agreement,
+    // and e-mailed password-reset links
+    foreach (
+      [
+        'seller_kra' => 'VARCHAR(20) NULL',
+        'owner_kra' => 'VARCHAR(20) NULL',
+        'owner_phone' => 'VARCHAR(30) NULL',
+        'buyer_kra' => 'VARCHAR(20) NULL',
+        'agreement_size' => 'INT UNSIGNED NULL',
+        'updated_by' => 'INT UNSIGNED NULL',
+      ]
+      as $c => $def
+    ) {
+      if (!column_exists('sourcings', $c)) {
+        db()->exec("ALTER TABLE sourcings ADD COLUMN $c $def");
+      }
+    }
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS password_resets (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL,
+            token_hash CHAR(64) NOT NULL, ip VARCHAR(45) NULL, expires_at DATETIME NOT NULL, used_at DATETIME NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u_reset_token (token_hash), KEY k_reset_user (user_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);
 }

@@ -151,6 +151,27 @@ return [
       return ['user' => $u, 'csrf' => $_SESSION['csrf']];
     },
   ],
+  'auth.forgot' => [
+    'POST',
+    function ($in) {
+      reset_request((string) ($in['email'] ?? ''));
+      return ['ok' => true];
+    },
+  ],
+  'auth.reset_check' => [
+    'GET',
+    function ($in) {
+      $r = reset_row((string) ($in['token'] ?? ''));
+      return ['ok' => true, 'email' => $r['email']];
+    },
+  ],
+  'auth.reset' => [
+    'POST',
+    function ($in) {
+      reset_finish((string) ($in['token'] ?? ''), (string) ($in['password'] ?? ''));
+      return ['ok' => true];
+    },
+  ],
   'auth.logout' => [
     'POST',
     function () {

@@ -5,8 +5,20 @@
     Chart.defaults.font.size = 12;
     Chart.defaults.color = '#5E6A7D';
   }
+  const reset = new URLSearchParams(location.search).get('reset');
   try {
     const m = await API.refresh();
+    if (reset && !m.user) {
+      ui.resetToken = reset;
+      try {
+        const c = await API.get('auth.reset_check', { token: reset });
+        ui.authEmail = c.email;
+        ui.auth = 'reset';
+      } catch (x) {
+        ui.authErr = x.message;
+        ui.auth = 'bad';
+      }
+    }
     App.business = m.business;
     App.location = m.location || '';
     if (m.user) {
