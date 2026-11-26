@@ -1,10 +1,11 @@
-function saleWizard(c, r) {
+function saleWizard(c, r, pre) {
   const st = S().settings,
     paidSoFar = r ? r.paid : 0;
+  pre = pre || {};
   const bg = modal(
     `${r ? 'Complete sale' : 'Reserve or sell'} · ${esc(carName(c))}`,
     `
-    <div class="form-grid"><label class="field">Buyer's full name<input id="wN" value="${esc(r ? r.buyer_name : '')}"></label><label class="field">Buyer's phone<input id="wP" type="tel" value="${esc(r ? r.buyer_phone : '')}" placeholder="07XX XXX XXX"></label>
+    <div class="form-grid"><label class="field">Buyer's full name<input id="wN" value="${esc(r ? r.buyer_name : pre.name || '')}"></label><label class="field">Buyer's phone<input id="wP" type="tel" value="${esc(r ? r.buyer_phone : pre.phone || '')}" placeholder="07XX XXX XXX"></label>
       <label class="field">National ID no. (for the agreement)<input id="wI" value="${esc(r ? r.buyer_id_no : '')}"></label><label class="field">KRA PIN (for the logbook transfer)<input id="wK" value="${esc(r ? r.buyer_kra : '')}"></label></div>
     <div class="form-grid"><label class="field">Agreed price (KES)<input type="number" id="wPr" value="${r && r.price ? r.price : c.ask || ''}"></label><label class="field">Sold by<select id="wA">${S()
       .users.filter((u) => u.active)
@@ -12,10 +13,12 @@ function saleWizard(c, r) {
         (u) =>
           `<option value="${u.id}" ${u.id === (r ? r.agent_id : App.me.id) ? 'selected' : ''}>${esc(u.name)}</option>`
       )
-      .join('')}</select></label></div>
+      .join('')}</select></label>
+      ${isMgr() ? `<label class="field">Agent's commission (KES, as agreed)<input type="number" id="wCm" min="0" value="${r && r.commission_amount ? r.commission_amount : ''}" placeholder="Leave blank if none"></label>` : ''}</div>
     <div class="field" style="font-size:12px;font-weight:600;color:var(--muted)">How is the buyer paying?<div class="seg" id="wT">${['cash', 'credit', 'bank'].map((t) => `<button type="button" data-t="${t}" class="${(r ? r.type : 'cash') === t ? 'on' : ''}">${DEAL[t]}</button>`).join('')}</div></div>
     <div id="wCr" class="form-grid" hidden><label class="field">Pay the balance over<select id="wMo">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 18, 24].map((m) => `<option value="${m}" ${m === 3 ? 'selected' : ''}>${pl(m, 'month')}</option>`).join('')}</select></label><label class="field">Interest (% a month, flat)<input type="number" id="wRt" step="0.1" min="0" value="${st.credit_rate}"></label></div>
-    <div id="wBank" hidden><label class="field">Bank<input id="wBk" placeholder="e.g. Equity Bank"></label></div>
+    <div id="wBank" hidden class="form-grid"><label class="field">Financier (bank / SACCO / asset finance)<input id="wBk" placeholder="e.g. Equity Bank"></label><label class="field">Approval / reference no.<input id="wFr" placeholder="Optional"></label>
+      <label class="field">Amount the financier will pay the yard (KES)<input type="number" id="wFa" placeholder="Blank = price less what the buyer pays"></label></div>
     ${
       r
         ? ''
@@ -68,7 +71,10 @@ function saleWizard(c, r) {
       lines.push(
         `Paid ${r ? 'so far ' + KES(paidSoFar) + ' + ' : ''}now ${KES(now + ti)} of ${KES(p)}${up < p ? ` · <b>${KES(p - up)}</b> short — use "Reserve with deposit" for a part payment, or Credit` : ''}`
       );
-    else lines.push("The buyer pays a deposit; record the bank's payment later from the sale.");
+    else
+      lines.push(
+        `The buyer pays ${KES(now + ti)} now; the financier pays the yard <b>${KES(num(fv(bg, 'wFa')) || Math.max(0, p - up))}</b>. Record it under <b>Financiers</b> when it arrives. The logbook is released after full payment.`
+      );
     if (fv(bg, 'wM') === 'mpesa' && now > 250000)
       lines.push(
         '<span class="down">M-Pesa allows up to KES 250,000 per transaction — record two payments or use a bank transfer.</span>'
@@ -104,6 +110,10 @@ function saleWizard(c, r) {
       months: fv(bg, 'wMo'),
       rate: fv(bg, 'wRt'),
       bank: fv(bg, 'wBk'),
+      finance_ref: fv(bg, 'wFr'),
+      finance_amount: fv(bg, 'wFa'),
+      enquiry_id: pre.enquiry_id || null,
+      commission: fv(bg, 'wCm'),
       amount: fv(bg, 'wAm'),
       method: fv(bg, 'wM'),
       reference: fv(bg, 'wRef'),
@@ -118,9 +128,12 @@ function saleWizard(c, r) {
       };
     const res = await API.post('sales.create', body);
     await refresh(
-      reserve
-        ? `${esc(carName(c))} reserved for ${esc(body.buyer_name)}`
-        : `Sold to ${esc(body.buyer_name)}`
+      sentMsg(
+        res,
+        reserve
+          ? `${esc(carName(c))} reserved for ${esc(body.buyer_name)}`
+          : `Sold to ${esc(body.buyer_name)}`
+      )
     );
     if (!reserve) setTimeout(() => agreementModal(sale(res.sale_id)), 300);
   }
@@ -147,7 +160,7 @@ function payModal(s) {
             date: fv(bg, 'pD'),
           });
           await refresh(
-            `Payment recorded${r.balance != null ? ` · balance ${KES(r.balance)}` : ''}`
+            sentMsg(r, `Payment recorded${r.balance != null ? ` · balance ${KES(r.balance)}` : ''}`)
           );
         },
       },
@@ -156,7 +169,7 @@ function payModal(s) {
 }
 function payTable(list, kind) {
   return list.length
-    ? `<table class="tbl pays"><thead><tr><th>Date</th><th>How</th><th>Reference</th><th>Note</th><th class="r">Amount</th>${isOwner() ? '<th></th>' : ''}</tr></thead><tbody>${list.map((p) => `<tr><td class="nw">${fmtD(p.date)}</td><td>${esc(METHOD()[p.method] || p.method)}</td><td class="muted">${esc(p.reference || '')}</td><td class="muted">${esc(p.note || '')}</td><td class="r num">${K(p.amount)}</td>${isOwner() ? `<td><button class="btn sm danger" data-vp="${p.id}" title="Cancel this payment">×</button></td>` : ''}</tr>`).join('')}</tbody></table>`
+    ? `<table class="tbl pays"><thead><tr><th>Date</th><th>How</th><th>Reference</th><th>Note</th><th class="r">Amount</th>${isOwner() ? '<th></th>' : ''}</tr></thead><tbody>${list.map((p) => `<tr><td class="nw">${fmtD(p.date)}</td><td>${esc(METHOD()[p.method] || p.method)}</td><td class="muted">${esc(p.reference || '')}</td><td class="muted">${esc(p.note || '')}</td><td class="r num">${K(p.amount)} ${p.approval === 'pending' ? apprPill('pending') : ''}</td>${isOwner() ? `<td><button class="btn sm danger" data-vp="${p.id}" title="Cancel this payment">×</button></td>` : ''}</tr>`).join('')}</tbody></table>`
     : '<div class="muted">No payments yet.</div>';
 }
 function bindVoid(bg, after) {
@@ -187,9 +200,18 @@ function saleModal(s) {
     <div class="kv"><div><span>Price</span><b class="num">${s.price != null ? K(s.price) : '—'}</b></div><div><span>${s.type === 'credit' ? 'Owed incl. interest' : 'To pay'}</span><b class="num">${s.payable != null ? K(s.payable) : '—'}</b></div><div><span>Paid</span><b class="num">${K(s.paid)}</b></div>
       <div><span>Balance</span>${s.balance_known === false ? unc : `<b class="num ${num(s.balance) > 0 ? 'down' : 'up'}">${s.balance != null ? K(s.balance) : '—'}</b>`}</div>
       ${sc ? `<div><span>Instalment</span><b class="num">${s.credit_monthly ? K(s.credit_monthly) + ' × ' + s.credit_months : '—'}</b></div><div><span>${sc.arrears ? 'Behind by' : 'Next due'}</span><b class="num ${sc.arrears ? 'down' : ''}">${sc.arrears ? K(sc.arrears) : sc.next ? fmtD(sc.next) : sc.done ? 'Paid up' : '—'}</b></div>` : ''}</div>
+    ${s.type === 'bank' && !s.reserved ? `<div class="comm"><span class="muted">Financier:</span> <b>${esc(s.bank || '—')}</b>${s.finance_ref ? ` <span class="muted">· ref ${esc(s.finance_ref)}</span>` : ''} · expected <b>${s.finance_amount != null ? KES(s.finance_amount) : '—'}</b> · received <b>${KES(s.finance_received)}</b>${s.finance_due > 0 ? ` · <span class="down">still due ${KES(s.finance_due)}</span>` : ''}</div>` : ''}
     ${s.reserved && s.hold_until ? `<div class="hint ${s.hold_until < S().today ? 'warn' : ''}">Reserved until ${fmtD(s.hold_until)}${s.hold_until < S().today ? ' — the hold has expired' : ''}.</div>` : ''}
     ${s.balance_known === false ? '<div class="hint warn">The balance was blank on the old Loan Details sheet. Use <b>Edit</b> to set the balance the buyer owes today.</div>' : ''}
+    ${s.approval === 'pending' ? `<div class="hint warn">This ${s.reserved ? 'reservation' : 'sale'} is waiting for the owner's approval. Its payments don't count yet, and the logbook can't be released.</div>` : ''}
+    ${s.pending ? `<div class="hint warn">${KES(s.pending)} in payments is waiting for the owner's approval.</div>` : ''}
     <div><div class="card-h" style="margin-bottom:6px"><h3>Payments</h3></div>${payTable(s.payments)}</div>
+    ${
+      s.commission_status && s.commission_status !== 'hidden' && (s.commission_amount || isMgr())
+        ? `<div class="comm"><span class="muted">Commission${ag ? ' · ' + esc(ag.name) : ''}:</span> <b>${s.commission_amount ? KES(s.commission_amount) : 'not set'}</b> ${commPill(s)}${s.commission_paid != null ? ` <span class="muted">· paid ${KES(s.commission_paid)} on ${fmtD(s.commission_paid_date)}</span>` : ''}
+      ${isMgr() && s.commission_paid == null ? '<button class="btn sm" id="cmSet">Set commission</button>' : ''}${isMgr() && s.commission_status === 'payable' ? ' <button class="btn sm mpesa" id="cmPay">Pay commission</button>' : ''}</div>`
+        : ''
+    }
     <div class="row" style="flex-wrap:wrap;font-size:13px"><span class="muted">Logbook:</span> <b>${LB[s.logbook]}</b></div>
     ${s.notes ? `<div class="muted" style="font-size:12px">${esc(s.notes)}</div>` : ''}`;
   const acts = [{ label: 'Close' }];
@@ -215,6 +237,8 @@ function saleModal(s) {
   else if (s.balance_known === false || num(s.balance) > 0 || s.payable == null)
     acts.push({ label: 'Record payment', cls: 'mpesa', fn: () => payModal(s) });
   const bg = modal(`Sale · ${esc(s.buyer_name || carName(c))}`, body, acts, true);
+  if ($('#cmSet', bg)) $('#cmSet', bg).onclick = () => commissionSet(s, bg);
+  if ($('#cmPay', bg)) $('#cmPay', bg).onclick = () => commissionPay(s, bg);
   bindVoid(bg, () => saleModal(sale(s.id)));
 }
 function saleEdit(s) {
@@ -264,22 +288,68 @@ function saleEdit(s) {
     true
   );
 }
+/* Sale agreement, laid out as the Driveline Motors Eldoret printed form (two A4 pages). */
+const AGR_CONDITIONS = [
+  "The aforesaid motor vehicle is sold on the basis 'AS IT IS' and the seller does not give any guarantee whatsoever to the buyer.",
+  'The buyer has inspected the motor vehicle and purchased the same with full knowledge of its actual state and condition and shall take the said motor vehicle as it stands at the date of having been satisfied.',
+  'A penalty of KSh 20,000 or 25% which is higher will be applicable for any deposit to be refunded, and an additional penalty of KSh 1,000 will be charged daily upon default of payment. The seller reserves the right to repossess the aforesaid motor vehicle.',
+  'The transfer of ownership will be effective from the date of release of the said motor vehicle to the buyer.',
+  "The log book will be registered as the purchaser's particulars before issuing a certificate of transfer.",
+];
+function agreementTerms(s) {
+  if (s.type === 'cash') return 'Cash in full on signing this agreement.';
+  if (s.type === 'bank')
+    return `Deposit paid now; the balance of ${KES(s.balance)} is financed by ${s.bank || 'the bank'}${s.finance_amount ? ' (KSh ' + K(s.finance_amount) + ' from the financier)' : ''}.`;
+  return `${s.credit_months} monthly instalments of ${KES(s.credit_monthly)}, the first due on ${s.sched && s.sched.dues.length ? fmtD(s.sched.dues[0]) : '__________'}. The logbook stays with the seller until the last instalment is paid.`;
+}
 function agreementModal(s) {
   const c = car(s.car_id),
     st = S().settings,
-    ag = user(s.agent_id),
-    ti = s.trade_in_car ? car(s.trade_in_car) : null;
-  const html = `<div class="doc"><h2>Motor vehicle sale agreement</h2><div class="c" style="font-size:12px">${esc(st.business_name)}${st.location ? ' · ' + esc(st.location) : ''}${st.phone ? ' · ' + esc(st.phone) : ''} · Agreement no. ${s.id}</div>
-    <p>This agreement is made on <b>${fmtD(s.date)}</b> between <b>${esc(st.business_name)}</b> (the Seller) and <b>${esc(s.buyer_name || '__________')}</b>, ID no. ${esc(s.buyer_id_no || '__________')}, KRA PIN ${esc(s.buyer_kra || '__________')}, phone ${esc(s.buyer_phone || '__________')} (the Buyer).</p>
-    <table><tbody><tr><td>Vehicle</td><td>${esc(carName(c))}${c.color ? ' · ' + esc(c.color) : ''}</td></tr><tr><td>Registration</td><td>${esc(c.plate || '—')}</td></tr><tr><td>Chassis no.</td><td>${esc(c.chassis || '__________')}</td></tr>
-    <tr><td>Engine</td><td>${[c.cc ? c.cc + ' cc' : '', c.fuel, c.gearbox].filter(Boolean).map(esc).join(' · ') || '—'}</td></tr><tr><td>Mileage at sale</td><td>${c.mileage ? K(c.mileage) + ' km' : '—'}</td></tr>
-    <tr><td>Agreed price</td><td><b>${s.price != null ? KES(s.price) : '__________'}</b></td></tr>${ti ? `<tr><td>Trade-in</td><td>${esc(carName(ti))} ${esc(ti.plate || '')}, valued at ${KES(s.trade_in_value)}</td></tr>` : ''}
-    <tr><td>Terms</td><td>${s.type === 'cash' ? 'Cash sale.' : s.type === 'bank' ? `Deposit paid by the Buyer; balance financed by ${esc(s.bank || 'the bank')}.` : `Credit: ${KES(s.credit_amount)} payable${s.credit_interest ? ` with interest of ${KES(s.credit_interest)}` : ''} in ${s.credit_months} monthly instalments of ${KES(s.credit_monthly)}${s.sched && s.sched.dues.length ? `, the first due on ${fmtD(s.sched.dues[0])}` : ''}. The logbook stays with the Seller until the last instalment is paid.`}</td></tr>
-    <tr><td>Paid to date</td><td>${KES(s.paid)}${num(s.balance) ? ` · balance ${KES(s.balance)}` : ''}</td></tr></tbody></table>
-    <p style="font-size:12px">The Buyer has inspected and test-driven the vehicle and accepts it in its present condition. The Seller confirms the vehicle is free of any loan, lien or police case and will transfer ownership through NTSA (eCitizen) ${s.type === 'credit' ? 'once fully paid' : 'within 7 days of full payment'}.</p>
-    <div class="sig"><div>For the Seller${ag ? ': ' + esc(ag.name) : ''}</div><div>Buyer: ${esc(s.buyer_name || '')}</div></div></div>`;
+    ins = c.inspection || {},
+    third = c.ownership && c.ownership !== 'yard',
+    price = s.price,
+    paid = num(s.paid),
+    bal = s.balance != null ? num(s.balance) : price != null ? Math.max(0, price - paid) : null,
+    line = (v) => (v == null || v === '' ? '' : esc(v)),
+    row = (label, v, cls = '') =>
+      `<div class="sa-r ${cls}"><span>${label}</span><b>${v == null || v === '' ? '' : v}</b></div>`,
+    sellerName = third ? c.owner_name || c.seller_name || '' : st.business_name,
+    sellerTel = third ? c.seller_phone : st.phone,
+    sellerId = third ? c.owner_id_no || '' : '',
+    html = `<div class="doc sa">
+    <div class="sa-head"><div class="sa-logo"><b>${esc(st.business_name || '')}</b>${st.location ? `<span>${esc(st.location)}</span>` : ''}</div>
+      <div class="sa-title">SALES AGREEMENT</div>
+      <div class="sa-meta"><span>TEL: ${esc(st.phone || '')}</span><span>Date: <b>${fmtD(s.date)}</b></span><span>No. ${s.id}</span></div></div>
+    <div class="sa-two">
+      <div class="sa-box"><h4>SELLER</h4>
+        ${row('Name:', line(sellerName))}${row('P.O. Box:', '')}${row('Tel:', line(sellerTel))}${row('ID Card No.:', line(sellerId))}</div>
+      <div class="sa-box"><h4>BUYER</h4>
+        ${row('Name:', line(s.buyer_name))}${row('P.O. Box:', '')}${row('Tel:', line(s.buyer_phone))}${row('ID Card No.:', line(s.buyer_id_no))}</div>
+    </div>
+    <h4 class="sa-h">VEHICLE DETAILS</h4>
+    <div class="sa-box">
+      ${row('Make of vehicle:', line(carName(c)))}${row('Registration No.:', line(c.plate))}${row('Engine No.:', line(c.engine_no))}
+      ${row('Chassis No.:', line(c.chassis))}${row('Log Book No.:', line(c.logbook_no))}${row('Colour:', line(c.color))}
+      ${row('Spare tyres, jack, wheel spanner:', line(`Spare wheel: ${ins.spare_wheel || '—'} · Wheel spanner: ${ins.wheel_spanner || '—'} · Jack: __________`))}
+    </div>
+    <h4 class="sa-h">THIS AGREEMENT STATES AS FOLLOWS:</h4>
+    <div class="sa-box">
+      ${row('Agreed price (words):', price != null ? esc(amountWords(price)) : '', 'sm')}${row('Agreed price (KSh):', price != null ? K(price) : '')}
+      ${row('Deposit (words):', paid ? esc(amountWords(paid)) : '', 'sm')}${row('Deposit (KSh):', paid ? K(paid) : '')}
+      ${row('Balance (words):', bal ? esc(amountWords(bal)) : '', 'sm')}${row('Balance (KSh):', bal != null ? K(bal) : '')}
+      ${row('To be paid as follows:', esc(agreementTerms(s)), 'sm')}
+      ${row('Remarks:', line(s.remarks || (s.trade_in_car ? `Trade-in: ${carName(car(s.trade_in_car))} ${car(s.trade_in_car).plate || ''}, valued at KSh ${K(s.trade_in_value)}` : '')), 'sm')}
+    </div>
+    <div class="sa-p2"><h4 class="sa-h">SPECIAL CONDITIONS</h4>
+    <ol class="sa-cond">${AGR_CONDITIONS.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <div class="sa-sig">
+      <div><h4>BUYER</h4>${['Name:', 'Signature:', 'Date:', 'Witness name:', 'ID Card No.:', 'Tel:', 'Signature:'].map((l) => `<p><span>${l}</span></p>`).join('')}</div>
+      <div><h4>SELLER</h4>${['Name:', 'Signature:', 'Date:', 'Witness name:', 'ID Card No.:', 'Tel:', 'Signature:'].map((l) => `<p><span>${l}</span></p>`).join('')}</div>
+    </div>
+    <div class="sa-stamp">Signature or fingerprint on stamp</div></div>
+  </div>`;
   modal(
-    `Sale agreement · no. ${s.id}`,
+    `Sales agreement · no. ${s.id}`,
     html,
     [
       { label: 'Close' },
@@ -302,6 +372,7 @@ function kpi(l, v, d, hero) {
 }
 const collectedIn = (m) =>
   [...S().sales.flatMap((s) => s.payments), ...(S().loans || []).flatMap((l) => l.payments)].filter(
-    (p) => !['before', 'tradein'].includes(p.method) && p.date.startsWith(m)
+    (p) =>
+      p.approval !== 'pending' && !['before', 'tradein'].includes(p.method) && p.date.startsWith(m)
   );
 ('use strict');

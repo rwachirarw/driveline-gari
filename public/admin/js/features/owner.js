@@ -67,7 +67,9 @@ function viewSettings() {
     html: `<div class="card" style="max-width:640px"><div class="form-grid"><label class="field">Business name<input id="sN" value="${esc(st.business_name)}"></label><label class="field">Location<input id="sL" value="${esc(st.location)}"></label>
       <label class="field">Business phone<input id="sP" value="${esc(st.phone)}"></label><label class="field">Payment details (Paybill / Till / bank)<input id="sPd" value="${esc(st.pay_details)}"></label>
       <label class="field">Default credit interest (% a month, flat)<input type="number" step="0.1" id="sR" value="${st.credit_rate}"></label><label class="field">Minimum deposit for credit (% of price)<input type="number" id="sD" value="${st.min_deposit}"></label>
-      <label class="field">Days a reservation is held<input type="number" id="sH" value="${st.hold_days}"></label></div><div class="err" id="sErr"></div><div style="margin-top:12px"><button class="btn primary" id="sSave">Save settings</button></div></div>`,
+      <label class="field">Days a reservation is held<input type="number" id="sH" value="${st.hold_days}"></label><div></div>
+      <label class="field">Logbook loans: late penalty (% a month of the late amount, 0 = off)<input type="number" step="0.1" id="sLp" value="${st.loan_penalty_rate}"></label><label class="field">Logbook loans: grace days before a penalty<input type="number" id="sLg" value="${st.loan_grace_days}"></label></div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Penalties are suggested on late loans; a person adds them, and staff entries go to the owner for approval.</div><div class="err" id="sErr"></div><div style="margin-top:12px"><button class="btn primary" id="sSave">Save settings</button></div></div>`,
     bind() {
       $('#sSave').onclick = async () => {
         $('#sErr').textContent = '';
@@ -80,6 +82,8 @@ function viewSettings() {
             credit_rate: fv(document, 'sR'),
             min_deposit: fv(document, 'sD'),
             hold_days: fv(document, 'sH'),
+            loan_penalty_rate: fv(document, 'sLp'),
+            loan_grace_days: fv(document, 'sLg'),
           });
           await refresh('Settings saved');
         } catch (e) {
@@ -150,6 +154,14 @@ function viewActivity() {
 }
 
 const VIEWS = {
+  sourcing: viewSourcing,
+  'sourcing-add': viewSourcingAdd,
+  'sourcing-records': viewSourcingRecords,
+  enquiries: viewEnquiries,
+  finance: viewFinance,
+  approvals: viewApprovals,
+  commissions: viewCommissions,
+  stocktake: viewStocktake,
   dashboard: viewDashboard,
   stock: viewStock,
   create: viewCreate,

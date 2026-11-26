@@ -1,0 +1,93 @@
+/* ---------- stock numbers, approvals, commissions, stock-take ---------- */
+.stk {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+.stk-badge {
+  display: inline-block;
+  margin-left: 6px;
+  background: var(--navy);
+  color: #fff;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 4px 10px;
+  vertical-align: 2px;
+}
+.pill.own {
+  background: #ffedd5;
+  color: #c2410c;
+  margin-top: 3px;
+}
+.sel-b .sel-g {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 18px;
+}
+.comm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f6f8fb;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+.ap-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.ap-t svg {
+  width: 18px;
+  height: 18px;
+  color: var(--red);
+}
+.hdr-sel {
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.st-ck {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--good);
+  cursor: pointer;
+}
+.st-h {
+  border-bottom: 1px solid var(--line2);
+  padding: 8px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.st-h:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 860px) {
+  .sel-b .sel-g {
+    grid-template-columns: 1fr;
+  }
+}
+.hdr-sel {
+  color: var(--text);
+  font-weight: 600;
+}
+/* enquiries */
+.bar-s {
+  height: 5px;
+  background: var(--line2);
+  border-radius: 99px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.bar-s i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+}

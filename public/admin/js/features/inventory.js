@@ -162,7 +162,7 @@ function viewStock() {
   if (ui.q) {
     const q = ui.q.toLowerCase().replace(/\s/g, '');
     cars = cars.filter((c) =>
-      (carName(c) + (c.plate || '') + (c.color || '') + (c.chassis || ''))
+      (carName(c) + (c.plate || '') + (c.color || '') + (c.chassis || '') + (c.stock_no || ''))
         .toLowerCase()
         .replace(/\s/g, '')
         .includes(q)
@@ -181,7 +181,7 @@ function viewStock() {
     html: `<div class="tiles t5">${tile('t-red', IC.car, 'Total Cars', all.length, `${stockCars().length} in the yard`)}${tile('t-green', IC.car, 'Available', all.filter((c) => c.status === 'available').length)}
       ${tile('t-amber', IC.hand, 'Reserved', all.filter((c) => c.status === 'reserved').length)}${tile('t-blue', IC.tag, 'Sold (This Month)', S().sales.filter((s) => !s.reserved && (s.date || '').startsWith(m)).length)}${tile('t-purple', IC.tools, 'In Service', all.filter((c) => c.status === 'prep').length)}</div>
     <div class="panel">${panelH(IC.car, 'Cars / Inventory', `${isMgr() ? `<button class="btn ghost-w" id="csvStock">${IC.dl} Export</button><a class="btn red-w" href="#/create" id="addCar">${IC.plus} Add New Car</a>` : ''}`)}
-      <div class="filters fl-inv"><label class="search">${IC.search}<input type="search" id="fQ" value="${esc(ui.q)}" placeholder="Search by plate, make, model or chassis no."></label>
+      <div class="filters fl-inv"><label class="search">${IC.search}<input type="search" id="fQ" value="${esc(ui.q)}" placeholder="Search by stock no., plate, make, model or chassis no."></label>
         <select id="fS" aria-label="Status">${[
           ['all', 'All Status'],
           ['stock', 'In the yard'],
@@ -201,14 +201,14 @@ function viewStock() {
           .map(([v, l]) => `<option value="${v}" ${ui.body === v ? 'selected' : ''}>${l}</option>`)
           .join('')}</select>
         <button class="btn" id="fR">${IC.reset} Reset</button></div>
-      <div class="tbl-wrap"><table class="tbl inv cars-t"><thead><tr><th>#</th><th>Photo</th><th>Plate</th><th>Make &amp; Model</th><th>Year</th><th>Colour</th><th class="r">Mileage (km)</th><th>Source</th><th class="r">Asking Price (KES)</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl inv cars-t"><thead><tr><th>Stock No.</th><th>Photo</th><th>Plate</th><th>Make &amp; Model</th><th>Year</th><th>Colour</th><th class="r">Mileage (km)</th><th>Source</th><th class="r">Asking Price (KES)</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       ${
         shown
           .map(
             (
               c,
               i
-            ) => `<tr class="click" data-car="${c.id}"><td class="muted">${(ui.page - 1) * PER + i + 1}</td><td><span class="thumb">${c.photos[0] ? `<img src="${esc(c.photos[0].thumb)}" alt="">` : carSVG(c)}</span></td>
+            ) => `<tr class="click" data-car="${c.id}"><td class="nw"><b class="stk">${esc(c.stock_no || '—')}</b>${c.ownership && c.ownership !== 'yard' ? `<div><span class="pill own">Third-party</span></div>` : ''}${c.location === 'offsite' ? `<div><span class="pill gray">Offsite</span></div>` : ''}</td><td><span class="thumb">${c.photos[0] ? `<img src="${esc(c.photos[0].thumb)}" alt="">` : carSVG(c)}</span></td>
         <td><b class="nw">${esc(c.plate || '—')}</b></td><td>${esc([c.make, c.model].filter(Boolean).join(' '))}</td><td>${c.year || '—'}</td><td class="nw">${swatch(c)}</td><td class="r num">${c.mileage ? K(c.mileage) : '—'}</td>
         <td>${srcPill(c)}</td><td class="r num"><b>${c.ask ? K(c.ask) : '—'}</b></td><td>${statusPill(c)}</td><td>${act(c)}</td></tr>`
           )

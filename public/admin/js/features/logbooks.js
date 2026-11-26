@@ -163,7 +163,7 @@ const creditTerms = (amount, months, rate) => {
 };
 const methodOpts = (sel = 'mpesa') =>
   Object.entries(METHOD())
-    .filter(([k]) => !['tradein', 'before'].includes(k))
+    .filter(([k]) => !['tradein', 'before', 'financier'].includes(k))
     .map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`)
     .join('');
 ('use strict');

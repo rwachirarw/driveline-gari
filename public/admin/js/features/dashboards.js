@@ -18,14 +18,24 @@ function viewDashboard() {
     .slice(0, 8);
   const noPrice = stock.filter((c) => !c.ask).length,
     noPhoto = stock.filter((c) => !c.photos.length).length;
+  const apprN = isOwner() ? S_.approvals || 0 : 0;
   return {
     title: 'Dashboard',
     sub: `${esc(App.business)} · ${fmtD(S_.today)}`,
+    tools: apprN
+      ? `<a class="btn red" href="#/approvals">${IC.check} ${pl(apprN, 'item')} waiting for your approval</a>`
+      : '',
     html: `<div class="grid g4">
       ${kpi('Cars in the yard', `${stock.length} <small style="color:#BFD3F0">cars</small>`, `${KES(sum(stock.map((c) => c.ask)))} at asking prices`, true)}
       ${kpi(`Sold in ${pLabel(m, false)}`, `${sold.length} <small>${sold.length === 1 ? 'car' : 'cars'}</small>`, `${KES(sum(sold.map((s) => s.price)))} in sales`)}
       ${kpi(`Collected in ${pLabel(m, false)}`, short(sum(collectedIn(m).map((p) => p.amount))), 'instalments, deposits, sales & loan repayments')}
       ${kpi('Owed to the yard', short(sum(crKnown.map((s) => s.balance)) + sum(loKnown.map((l) => l.balance))), `${pl(cr.length, 'credit sale')} · ${pl(lo.length, 'logbook loan')}${unconf ? ` · <b class="down">${unconf} unconfirmed</b>` : ''}`)}</div>
+    ${(() => {
+      const f = S_.sales.filter((s) => s.finance_due > 0);
+      return f.length
+        ? `<div class="hint"><b>${KES(sum(f.map((s) => s.finance_due)))}</b> expected from financiers on ${pl(f.length, 'sale')}. <a href="#/finance">Open Financiers</a></div>`
+        : '';
+    })()}
     ${unconf ? `<div class="hint warn"><b>${unconf} balances from the old sheet are unconfirmed.</b> Open each one under Instalments or Logbook loans and set today's balance, so the totals are complete.</div>` : ''}
     ${noPrice || noPhoto ? `<div class="hint">${noPrice ? `${pl(noPrice, 'car')} in the yard ${noPrice === 1 ? 'has' : 'have'} no asking price. ` : ''}${noPhoto ? `${pl(noPhoto, 'car')} ${noPhoto === 1 ? 'has' : 'have'} no photos.` : ''} <a href="#/stock">Open Cars / Inventory</a></div>` : ''}
     <div class="grid g2">
@@ -91,7 +101,7 @@ function viewSales() {
         list
           .map((s) => {
             const c = car(s.car_id);
-            return `<tr class="click" data-sale="${s.id}"><td class="nw muted">${s.date ? fmtD(s.date) : '—'}</td><td>${esc(carName(c))} ${plateHTML(c)}</td><td>${esc(s.buyer_name || '—')}</td><td>${s.reserved ? '<span class="pill warn">Reserved</span>' : `<span class="pill ${s.type === 'credit' ? 'info' : 'gray'}">${{ cash: 'Cash', credit: 'Credit', bank: 'Bank' }[s.type]}</span>`}</td>
+            return `<tr class="click" data-sale="${s.id}"><td class="nw muted">${s.date ? fmtD(s.date) : '—'}</td><td>${esc(carName(c))} ${plateHTML(c)}</td><td>${esc(s.buyer_name || '—')} ${apprPill(s.approval)}</td><td>${s.reserved ? '<span class="pill warn">Reserved</span>' : `<span class="pill ${s.type === 'credit' ? 'info' : 'gray'}">${{ cash: 'Cash', credit: 'Credit', bank: 'Bank' }[s.type]}</span>`}</td>
         <td class="r num">${s.price != null ? K(s.price) : '—'}</td><td class="r num">${K(s.paid)}</td><td class="r">${s.payable == null && s.balance_known !== false ? '<span class="muted">—</span>' : balTxt(s.balance, s.balance_known)}</td></tr>`;
           })
           .join('') || '<tr><td colspan="7" class="empty">No sales.</td></tr>'

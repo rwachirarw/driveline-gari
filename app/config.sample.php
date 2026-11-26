@@ -8,7 +8,7 @@ return [
     'pass' => 'CHANGE-ME',
   ],
   // Public address of the system, no trailing slash.
-  'app_url' => 'https://driveline.shilingilabs.co.ke',
+  'app_url' => 'https://test.driveline.shilingilabs.co.ke',
   // One-time key for setup.php (creates the first owner account). Use 20+ random characters.
   'setup_key' => 'CHANGE-ME-TO-A-LONG-RANDOM-STRING',
   'timezone' => 'Africa/Nairobi',

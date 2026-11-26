@@ -91,5 +91,6 @@ These were found while loading. They are also listed under **Activity**.
 
 ## 8. Updates and backups
 
-- Updates: upload the new `app/` and `public/` files over the old ones. Never overwrite `app/config.php` or `public/uploads/`.
+- Updates: upload the new `app/` and `public/` files over the old ones. Never overwrite `app/config.php`, `app/storage/` or `public/uploads/`. The database updates itself the first time the new files are opened (schema version 5 adds vehicle sourcing).
+- Moving from the single-page layout (`public/app.js`, `public/app.css`, `public/assets/`): after uploading, those three are no longer used and can be removed. Staff bookmarks keep working because `/` redirects to `/admin/`.
 - Backups: cPanel → Backup → download the database **and** `driveline-gari/public/uploads/` (the photos) every week.

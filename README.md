@@ -14,6 +14,11 @@ Built by Shilingi Labs Tech Solutions.
 - Buying price, asking price, minimum price, vehicle costs, and profit tracking
 - Reservations, deposits, trade-ins, and cash, credit, or bank-financed sales
 - Credit schedules, instalment payments, balances, and arrears
+- Vehicle sourcing (BP-001): four-step capture of the vehicle, seller, owner, buyer, agreed terms
+  and signed agreement, with drafts, a sourcing reference, duplicate checks and approval
+- Ownership (yard-owned or third-party) and location (in yard or offsite) held as separate fields
+- Approvals for sales, payments, loans, expenses, seller payments, commissions and sourced vehicles
+- Sales commissions, stock numbers, stock-take, enquiries, financier payments and loan charges
 - Vehicle logbook status, document storage, history, and buyer-transfer tracking
 - Logbook-backed loans with interest, repayments, due dates, and closure status
 - Yard expenses, sales reports, collection reports, and CSV exports
@@ -48,12 +53,14 @@ Built by Shilingi Labs Tech Solutions.
 ```text
 app/
 ├── api/
-│   └── routes.php          API route handlers
+│   ├── routes.php          API route handlers
+│   └── sourcing.php        vehicle sourcing routes
 ├── lib/
 │   ├── auth.php            sessions, authentication, and authorization
 │   ├── db.php              PDO and database helpers
 │   ├── gari.php            car-yard business rules and state assembly
 │   ├── migrate.php         incremental schema migrations
+│   ├── sourcing.php        vehicle sourcing rules (BP-001)
 │   ├── photos.php          image validation, resizing, and storage
 │   └── util.php            validation and shared utilities
 ├── bootstrap.php           application initialization

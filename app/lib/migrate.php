@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 6;
 
 function column_exists(string $table, string $col): bool
 {
@@ -53,6 +53,129 @@ function migrate(): void
     );
     q("INSERT INTO car_logbook_log (car_id, date, status, remarks) SELECT id, COALESCE(in_date, DATE(created_at)), logbook_status, 'From the Car Details sheet' FROM cars
            WHERE logbook_status IS NOT NULL AND id NOT IN (SELECT car_id FROM car_logbook_log)");
+  }
+  if ($v < 3) {
+    // v3: stock numbers, ownership and sellers, approvals, commissions, seller payouts, stock-takes
+    $add = function (string $table, array $cols) {
+      foreach ($cols as $c => $def) {
+        if (!column_exists($table, $c)) {
+          db()->exec("ALTER TABLE $table ADD COLUMN $c $def");
+        }
+      }
+    };
+    $add('cars', [
+      'stock_no' => 'VARCHAR(16) NULL',
+      'ownership' => "VARCHAR(12) NOT NULL DEFAULT 'yard'",
+      'seller_name' => 'VARCHAR(120) NULL',
+      'seller_phone' => 'VARCHAR(30) NULL',
+      'seller_amount' => 'DECIMAL(12,2) NULL',
+      'agreement_file' => 'VARCHAR(120) NULL',
+    ]);
+    $appr = [
+      'approval' => "VARCHAR(10) NOT NULL DEFAULT 'approved'",
+      'approved_by' => 'INT UNSIGNED NULL',
+      'approved_at' => 'DATETIME NULL',
+      'reject_reason' => 'VARCHAR(200) NULL',
+    ];
+    foreach (['sales', 'payments', 'loans', 'expenses'] as $tb) {
+      $add($tb, $appr);
+    }
+    $add('sales', [
+      'commission_amount' => 'DECIMAL(12,2) NULL',
+      'commission_paid' => 'DECIMAL(12,2) NULL',
+      'commission_paid_date' => 'DATE NULL',
+      'commission_method' => 'VARCHAR(20) NULL',
+      'commission_ref' => 'VARCHAR(60) NULL',
+      'commission_approval' => 'VARCHAR(10) NULL',
+      'commission_by' => 'INT UNSIGNED NULL',
+    ]);
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS car_payouts (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, car_id INT UNSIGNED NOT NULL, date DATE NOT NULL, amount DECIMAL(12,2) NOT NULL,
+            method VARCHAR(20) NOT NULL, reference VARCHAR(60) NULL, note VARCHAR(200) NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            approval VARCHAR(10) NOT NULL DEFAULT 'approved', approved_by INT UNSIGNED NULL, approved_at DATETIME NULL, reject_reason VARCHAR(200) NULL, voided_at DATETIME NULL, KEY k_payout_car (car_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS stocktakes (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, date DATE NOT NULL, user_id INT UNSIGNED NULL, expected INT NOT NULL,
+            present INT NOT NULL, missing TEXT NULL, notes VARCHAR(500) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pre = setting('stock_prefix', 'DM');
+    q("UPDATE cars SET stock_no = CONCAT(?, '-', LPAD(id, 4, '0')) WHERE stock_no IS NULL", [$pre]);
+  }
+  if ($v < 4) {
+    // v4: enquiries, financier payments on bank sales, loan security / monthly schedule / charges / logbook release
+    $add = function (string $table, array $cols) {
+      foreach ($cols as $c => $def) {
+        if (!column_exists($table, $c)) {
+          db()->exec("ALTER TABLE $table ADD COLUMN $c $def");
+        }
+      }
+    };
+    $add('sales', [
+      'finance_amount' => 'DECIMAL(12,2) NULL',
+      'finance_ref' => 'VARCHAR(60) NULL',
+      'enquiry_id' => 'INT UNSIGNED NULL',
+    ]);
+    $add('loans', [
+      'security' => "VARCHAR(10) NOT NULL DEFAULT 'logbook'",
+      'repay' => "VARCHAR(10) NOT NULL DEFAULT 'once'",
+      'released_at' => 'DATETIME NULL',
+      'released_to' => 'VARCHAR(120) NULL',
+      'released_by' => 'INT UNSIGNED NULL',
+    ]);
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS loan_charges (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, loan_id INT UNSIGNED NOT NULL, date DATE NOT NULL, kind VARCHAR(20) NOT NULL DEFAULT 'penalty',
+            amount DECIMAL(12,2) NOT NULL, note VARCHAR(200) NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            approval VARCHAR(10) NOT NULL DEFAULT 'approved', approved_by INT UNSIGNED NULL, approved_at DATETIME NULL, reject_reason VARCHAR(200) NULL, voided_at DATETIME NULL, KEY k_charge_loan (loan_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS enquiries (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, date DATE NOT NULL, name VARCHAR(120) NOT NULL, phone VARCHAR(30) NULL,
+            car_id INT UNSIGNED NULL, interest VARCHAR(200) NULL, source VARCHAR(20) NOT NULL DEFAULT 'walkin', agent_id INT UNSIGNED NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'new', follow_up DATE NULL, budget DECIMAL(12,2) NULL, notes TEXT NULL, lost_reason VARCHAR(200) NULL, sale_id INT UNSIGNED NULL,
+            created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, deleted_at DATETIME NULL, KEY k_enq_status (status), KEY k_enq_car (car_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  }
+  if ($v < 5) {
+    // v5: vehicle sourcing (BP-001): ownership and location become separate, engine number, sourcing records
+    foreach (
+      [
+        'engine_no' => 'VARCHAR(40) NULL',
+        'location' => "VARCHAR(8) NOT NULL DEFAULT 'yard'",
+        'sourcing_id' => 'INT UNSIGNED NULL',
+      ]
+      as $c => $def
+    ) {
+      if (!column_exists('cars', $c)) {
+        db()->exec("ALTER TABLE cars ADD COLUMN $c $def");
+      }
+    }
+    // "sourced (not on site)" was ownership and location in one value
+    q(
+      "UPDATE cars SET location = 'offsite', ownership = 'consignment' WHERE ownership = 'sourced'",
+    );
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS sourcings (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, status VARCHAR(10) NOT NULL DEFAULT 'draft', car_id INT UNSIGNED NULL,
+            plate VARCHAR(20) NULL, make VARCHAR(40) NULL, model VARCHAR(60) NULL, year SMALLINT NULL, color VARCHAR(30) NULL, chassis VARCHAR(40) NULL, engine_no VARCHAR(40) NULL, logbook_no VARCHAR(40) NULL,
+            ownership VARCHAR(8) NOT NULL DEFAULT 'yard', location VARCHAR(8) NOT NULL DEFAULT 'yard',
+            seller_name VARCHAR(120) NULL, seller_id_no VARCHAR(40) NULL, seller_phone VARCHAR(30) NULL, seller_address VARCHAR(200) NULL,
+            owner_name VARCHAR(120) NULL, owner_id_no VARCHAR(40) NULL,
+            buyer_type VARCHAR(8) NULL, buyer_name VARCHAR(120) NULL, buyer_id_no VARCHAR(40) NULL, buyer_phone VARCHAR(30) NULL,
+            agreed_price DECIMAL(12,2) NULL, deposit DECIMAL(12,2) NULL, commission DECIMAL(12,2) NULL, arrangement VARCHAR(500) NULL, sourcing_date DATE NULL,
+            agreement_file VARCHAR(120) NULL, agreement_name VARCHAR(120) NULL, remarks VARCHAR(1000) NULL,
+            approved_by INT UNSIGNED NULL, approved_at DATETIME NULL, reject_reason VARCHAR(200) NULL, submitted_at DATETIME NULL,
+            created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, deleted_at DATETIME NULL,
+            KEY k_src_status (status), KEY k_src_plate (plate), KEY k_src_car (car_id))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  }
+  if ($v < 6) {
+    // v6: the owner of a third-party car (the seller in the sales agreement)
+    foreach (
+      ['owner_name' => 'VARCHAR(120) NULL', 'owner_id_no' => 'VARCHAR(40) NULL']
+      as $c => $def
+    ) {
+      if (!column_exists('cars', $c)) {
+        db()->exec("ALTER TABLE cars ADD COLUMN $c $def");
+      }
+    }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);
 }

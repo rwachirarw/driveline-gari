@@ -39,6 +39,8 @@ function carModal(c) {
     [IC.gauge, 'Mileage', c.mileage ? K(c.mileage) + ' km' : null],
     [IC.swap, 'Source', (SOURCE[c.source] || SOURCE.local)[0]],
     [IC.book, 'Logbook Status', c.logbook_status ? LBS[c.logbook_status][0] : null],
+    [IC.people, 'Ownership', (S().ownership || {})[c.ownership || 'yard']],
+    [IC.office, 'Location', (S().locations || {})[c.location || 'yard']],
   ];
   const spec = (rows) =>
     rows
@@ -48,7 +50,7 @@ function carModal(c) {
   const body = `<div class="vd-top"><div class="vd-gal">${gallery(c)}
       <div class="ph-tools"><label class="btn sm">${IC.cam} Add photos<input type="file" id="phF" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
       ${mgr && c.photos.length ? `<button class="btn sm" id="phCover">Make cover</button><button class="btn sm danger" id="phDel">Delete photo</button>` : ''}<span class="muted" id="phMsg" style="font-size:12px"></span></div></div>
-    <div class="vd-info"><div class="vd-head"><div><h2>${esc([c.make, c.model].filter(Boolean).join(' '))}</h2>${c.plate ? `<span class="plate-red">${esc(c.plate)}</span>` : ''}</div><span class="st-big ${STATUS[c.status][1]}">${IC.check}${STATUS[c.status][0]}</span></div>
+    <div class="vd-info"><div class="vd-head"><div><h2>${esc([c.make, c.model].filter(Boolean).join(' '))}</h2>${c.plate ? `<span class="plate-red">${esc(c.plate)}</span>` : ''}${c.stock_no ? ` <span class="stk-badge">${esc(c.stock_no)}</span>` : ''}</div><span class="st-big ${STATUS[c.status][1]}">${IC.check}${STATUS[c.status][0]}</span></div>
       <div class="vd-specs"><div>${spec(L)}</div><div>${spec(R)}</div></div>
       ${mgr && c.status === 'prep' ? '<button class="btn sm good" id="stAv">Mark as available</button>' : mgr && c.status === 'available' ? '<button class="btn sm" id="stPr">Move to In Service</button>' : ''}</div></div>
     <div class="vd-boxes"><div class="box">${panelH(IC.clip, 'Vehicle Checks &amp; Condition')}<div class="box-b">${ck.length ? ck.map(([k, l]) => `<div class="ckr"><span>${l}</span><span class="pill ${checkCls(c.inspection[k])}">${esc(checkTxt(c.inspection[k]))}</span></div>`).join('') : '<span class="muted">Not recorded.</span>'}</div></div>
@@ -67,8 +69,20 @@ function carModal(c) {
         ${c.logbook_file ? `<a class="btn sm" href="api/?r=logbooks.file&car_id=${c.id}" target="_blank" rel="noopener">${IC.doc} View logbook scan</a>` : ''}`
           : `<div class="lbr"><span>Status</span>${lbPill(c.logbook_status)}</div>`
       }</div></div></div>
+    ${mgr && ((c.ownership && c.ownership !== 'yard') || c.sourcing_id) ? sellerBox(c) : ''}
     <div class="box hist">${panelH(IC.clock, 'Vehicle History')}<div class="tl" id="vdTl">${STEPS.map(([k, l, ic, cl]) => `<div class="tl-s ${cl}" data-st="${k}"><span class="tl-ic">${ic}</span><b>${l}</b><span class="tl-d">…</span></div>`).join('')}</div></div>
     ${s ? `<div class="hint">${s.reserved ? 'Reserved' : 'Sold'} to <b>${esc(s.buyer_name || 'buyer not recorded')}</b> · ${DEAL[s.type]}${s.date ? ' · ' + fmtD(s.date) : ''}${s.reserved && s.hold_until ? ` · hold until ${fmtD(s.hold_until)}` : ''} <a href="#" id="openSale">Open the sale</a></div>` : ''}
+    ${(() => {
+      const q = (S().enquiries || []).filter(
+        (e) => e.car_id === c.id && !['won', 'lost'].includes(e.status)
+      );
+      return q.length
+        ? `<div class="hint">${pl(q.length, 'open enquiry')} for this car: ${q
+            .slice(0, 3)
+            .map((e) => esc(e.name))
+            .join(', ')}${q.length > 3 ? '…' : ''}. <a href="#/enquiries">Open enquiries</a></div>`
+        : '';
+    })()}
     ${daysIn(c) > 60 && c.status !== 'sold' ? `<div class="hint warn">In the yard ${daysIn(c)} days. Consider a price drop or featuring it in adverts.</div>` : ''}
     ${c.notes ? `<div class="muted" style="font-size:12px">${esc(c.notes)}</div>` : ''}`;
   const acts = [
@@ -94,6 +108,11 @@ function carModal(c) {
   else if (['available', 'prep'].includes(c.status))
     acts.push({ label: 'Reserve / sell', cls: 'primary', fn: () => saleWizard(c) });
   else if (s) acts.push({ label: `${IC.doc} Sale agreement`, fn: () => agreementModal(s) });
+  if (c.status !== 'sold')
+    acts.unshift({
+      label: `${IC.chat} Add enquiry`,
+      fn: () => enquiryForm(null, { car_id: c.id }),
+    });
   acts.push({ label: `${IC.car} Close`, cls: 'red' });
   const bg = modal(`${IC.car} Vehicle Details`, body, acts, 'xwide');
   const cur = bindGallery(bg, c);
@@ -182,6 +201,68 @@ function carModal(c) {
       bg._close();
       saleModal(s);
     };
+  if ($('#payoutB', bg)) $('#payoutB', bg).onclick = () => payoutModal(c, bg);
+  if ($('#agrF', bg))
+    $('#agrF', bg).onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (f.size > 5 * 1048576) {
+        toast('The file is over 5 MB.', 1);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('car_id', c.id);
+      fd.append('file', f);
+      try {
+        await API.upload('cars.agreement', fd);
+        await again('Agreement saved');
+      } catch (err) {
+        toast(err.message, 1);
+      }
+    };
+}
+
+/* consignment / sourced car: the seller, the agreement and what the yard has paid them */
+function sellerBox(c) {
+  const paid = sum((c.payouts || []).filter((x) => x.approval === 'approved').map((x) => x.amount)),
+    pend = sum((c.payouts || []).filter((x) => x.approval === 'pending').map((x) => x.amount));
+  return `<div class="box">${panelH(IC.people, 'Seller / Owner &amp; Agreement')}<div class="box-b sel-b">
+    <div class="sel-g"><div class="lbr"><span>Seller</span><b>${esc(c.seller_name || '—')}${c.seller_phone ? ` · <a href="tel:${esc(c.seller_phone)}">${esc(c.seller_phone)}</a>` : ''}</b></div>
+      <div class="lbr"><span>Agreed to pay seller</span><b class="num">${c.seller_amount != null ? K(c.seller_amount) : '—'}</b></div>
+      <div class="lbr"><span>Paid to seller</span><b class="num">${K(paid)}${pend ? ` <span class="pill warn">+${K(pend)} pending</span>` : ''}</b></div>
+      <div class="lbr"><span>Still owed to seller</span><b class="num ${c.seller_amount != null && c.seller_amount - paid > 0 ? 'down' : ''}">${c.seller_amount != null ? K(Math.max(0, c.seller_amount - paid)) : '—'}</b></div></div>
+    ${(c.payouts || []).length ? `<table class="tbl pays"><tbody>${c.payouts.map((x) => `<tr><td class="nw">${fmtD(x.date)}</td><td>${esc(METHOD()[x.method] || x.method)}</td><td class="muted">${esc(x.reference || '')}</td><td class="r num">${K(x.amount)}</td><td>${apprPill(x.approval)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="row" style="flex-wrap:wrap;gap:8px">${c.agreement_file ? `<a class="btn sm" href="api/?r=cars.agreement_file&car_id=${c.id}" target="_blank" rel="noopener">${IC.doc} View agreement</a>` : '<span class="muted">No agreement uploaded.</span>'}
+      <label class="btn sm">${IC.upload} ${c.agreement_file ? 'Replace' : 'Upload'} agreement<input type="file" id="agrF" accept="application/pdf,image/jpeg,image/png" hidden></label>
+      <button class="btn sm mpesa" id="payoutB">${IC.cash} Record payment to seller</button></div></div></div>`;
+}
+
+function payoutModal(c, parent) {
+  modal(
+    `Payment to seller · ${esc(c.seller_name || '')}`,
+    `<div class="muted">${esc(carName(c))} ${esc(c.plate || '')} · ${esc(c.stock_no || '')}</div><div class="form-grid"><label class="field">Amount (KES)<input type="number" id="yA"></label><label class="field">Paid by<select id="yM">${methodOpts()}</select></label>
+    <label class="field">M-Pesa code / reference<input id="yR"></label><label class="field">Date<input type="date" id="yD" value="${S().today}" max="${S().today}"></label></div><label class="field">Note<input id="yN" placeholder="Optional"></label>`,
+    [
+      { label: 'Cancel' },
+      {
+        label: 'Record payment',
+        cls: 'mpesa',
+        fn: async (bg) => {
+          const r = await API.post('payouts.add', {
+            car_id: c.id,
+            amount: fv(bg, 'yA'),
+            method: fv(bg, 'yM'),
+            reference: fv(bg, 'yR'),
+            date: fv(bg, 'yD'),
+            note: fv(bg, 'yN'),
+          });
+          if (parent) parent._close();
+          await refresh(sentMsg(r, 'Payment to seller recorded'));
+          carModal(car(c.id));
+        },
+      },
+    ]
+  );
 }
 function costsList(c) {
   const bg = modal(
@@ -307,6 +388,8 @@ function viewCreate() {
         <div class="sec-h">Section 1: Vehicle Checks &amp; Condition</div>
         ${CHECKS.map(([k, l, list]) => row('', l, `<select id="i_${k}">${opts(list, i[k] || '', '—')}</select>`, false)).join('')}
         ${row('', 'In the yard since', `<input type="date" id="cIn" value="${esc(e.in_date)}" max="${S().today}">`)}
+        ${row('', 'Ownership', `<select id="cOw">${opts(Object.entries(S().ownership || { yard: 'Yard-owned' }), e.ownership || 'yard')}</select>`)}
+        ${row('', 'Vehicle Location', `<select id="cLo">${opts(Object.entries(S().locations || { yard: 'In yard' }), e.location || 'yard')}</select>`)}
         ${row(
           '',
           'Source',
@@ -350,7 +433,13 @@ function viewCreate() {
         ${row(IC.engine, 'Engine', `<input id="cEn" value="${esc(e.engine ?? (e.cc ? (e.cc / 1000).toFixed(1) + 'L' : ''))}" placeholder="Enter engine (e.g. 2.0L)">`, false)}
         ${row(IC.fuel, 'Fuel', `<select id="cFu">${opts(['Petrol', 'Diesel', 'Hybrid', 'Electric'], e.fuel || '', 'Select fuel type')}</select>`)}
         ${row(IC.cog, 'Gearbox', `<select id="cGb">${opts(['Automatic', 'Manual'], e.gearbox || '', 'Select gearbox')}</select>`)}
-        ${row(IC.barcode, 'Chassis No.', `<input id="cCh" value="${esc(e.chassis || '')}" placeholder="Enter chassis number">`, false)}</div></div>
+        ${row(IC.barcode, 'Chassis No.', `<input id="cCh" value="${esc(e.chassis || '')}" placeholder="Enter chassis number">`, false)}
+        ${row(IC.engine, 'Engine No.', `<input id="cEo" value="${esc(e.engine_no || '')}" placeholder="Enter engine number">`, false)}</div>
+        <div class="sub-box" id="selBox" ${(e.ownership || 'yard') === 'yard' ? 'hidden' : ''}><div class="sub-h">${IC.people} Seller / Owner &amp; Agreement</div>
+          ${row('', 'Seller name', `<input id="sNm" value="${esc(e.seller_name || '')}" placeholder="Owner of the car">`)}
+          ${row('', 'Seller phone', `<input id="sPh" value="${esc(e.seller_phone || '')}" placeholder="07XX XXX XXX">`, false)}
+          ${row('', 'Amount to pay seller (KES)', `<input type="number" id="sAm" min="0" value="${esc(e.seller_amount ?? '')}" placeholder="Agreed amount">`, false)}
+          ${row('', 'Agreement (scan / photo)', `<input type="file" id="sFile" accept="application/pdf,image/jpeg,image/png">`, false)}</div></div>
       <div class="panel">${panelH(IC.book, 'Logbook Management')}
         ${row(
           '',
@@ -400,7 +489,16 @@ function viewCreate() {
           logbook_date: g('lDt'),
           logbook_office: g('lOf'),
           logbook_remarks: g('lRm'),
+          ownership: g('cOw'),
+          location: g('cLo'),
+          engine_no: g('cEo'),
+          seller_name: g('sNm'),
+          seller_phone: g('sPh'),
+          seller_amount: g('sAm'),
         };
+      };
+      $('#cOw').onchange = (e) => {
+        $('#selBox').hidden = e.target.value === 'yard';
       };
       $('#lFile').onchange = (e) => {
         const x = e.target.files[0];
@@ -452,6 +550,17 @@ function viewCreate() {
             ['available', 'prep'].includes(src.status)
           )
             await API.post('cars.status', { id: src.id, status: d.status });
+          const ag = $('#sFile') && $('#sFile').files[0];
+          if (ag && d.ownership !== 'yard') {
+            const fd = new FormData();
+            fd.append('car_id', r.id);
+            fd.append('file', ag);
+            try {
+              await API.upload('cars.agreement', fd);
+            } catch (err) {
+              toast('The car was saved, but the agreement was not: ' + err.message, 1);
+            }
+          }
           const file = $('#lFile').files[0];
           if (file) {
             const fd = new FormData();

@@ -64,5 +64,3 @@ function passwordModal() {
     ]
   );
 }
-
-('use strict');

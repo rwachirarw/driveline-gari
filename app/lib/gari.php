@@ -9,6 +9,7 @@ const PAY_METHODS = [
   'bank' => 'Bank transfer',
   'cash' => 'Cash',
   'cheque' => 'Cheque',
+  'financier' => 'Paid by financier',
   'tradein' => 'Trade-in',
   'before' => 'Paid before the system',
 ];
@@ -40,6 +41,30 @@ const LOGBOOK_STATUS = [
   'not_received' => 'Not yet received',
   'in_process' => 'In process',
 ];
+const OWNERSHIP = [
+  'yard' => 'Yard-owned',
+  'consignment' => 'Third-party owned',
+];
+const ENQ_SOURCES = [
+  'tiktok' => 'TikTok',
+  'whatsapp' => 'WhatsApp',
+  'facebook' => 'Facebook',
+  'instagram' => 'Instagram',
+  'jiji' => 'Jiji',
+  'walkin' => 'Walk-in',
+  'call' => 'Phone call',
+  'referral' => 'Referral',
+  'website' => 'Website',
+  'other' => 'Other',
+];
+const ENQ_STATUS = [
+  'new' => 'New',
+  'contacted' => 'Contacted',
+  'test_drive' => 'Test drive',
+  'negotiating' => 'Negotiating',
+  'won' => 'Bought',
+  'lost' => 'Lost',
+];
 const INSPECTION_KEYS = [
   'wheel_check',
   'wheel_spanner',
@@ -68,12 +93,25 @@ function credit_terms(float $amount, int $months, float $rate): array
 }
 
 /** Adds paid, payable, balance and the instalment schedule to a sale row (with its payments). */
+/** Approval stamp for something a user records: the owner's own entries are approved at once. */
+function approval_for(array $u): array
+{
+  return $u['role'] === 'owner'
+    ? ['approval' => 'approved', 'approved_by' => $u['id'], 'approved_at' => date('Y-m-d H:i:s')]
+    : ['approval' => 'pending'];
+}
 function sale_figures(array $s): array
 {
   $paid = 0.0;
+  $pending = 0.0;
   foreach ($s['payments'] as $p) {
-    $paid += (float) $p['amount'];
+    if (($p['approval'] ?? 'approved') === 'approved') {
+      $paid += (float) $p['amount'];
+    } else {
+      $pending += (float) $p['amount'];
+    }
   }
+  $s['pending'] = round($pending, 2);
   $interest = (float) ($s['credit_interest'] ?? 0);
   $payable =
     $s['price'] !== null
@@ -124,22 +162,119 @@ function sale_figures(array $s): array
     } // balance from the old sheet not confirmed yet
     $s['sched'] = $sched;
   }
+  // commission: agreed per sale; payable once the sale is approved and fully paid
+  $s['commission_amount'] =
+    isset($s['commission_amount']) && $s['commission_amount'] !== null
+      ? (float) $s['commission_amount']
+      : null;
+  $s['commission_paid'] =
+    isset($s['commission_paid']) && $s['commission_paid'] !== null
+      ? (float) $s['commission_paid']
+      : null;
+  $st = 'none';
+  if ($s['commission_amount']) {
+    if ($s['commission_paid'] !== null) {
+      $st = ($s['commission_approval'] ?? 'approved') === 'pending' ? 'paid_pending' : 'paid';
+    } elseif (
+      ($s['approval'] ?? 'approved') === 'approved' &&
+      !$s['reserved'] &&
+      $s['balance'] !== null &&
+      $s['balance'] <= 0
+    ) {
+      $st = 'payable';
+    } else {
+      $st = 'agreed';
+    }
+  }
+  $s['commission_status'] = $st;
+  if ($s['type'] === 'bank' && !$s['reserved']) {
+    $fin = 0.0;
+    foreach ($s['payments'] as $p) {
+      if ($p['method'] === 'financier' && ($p['approval'] ?? 'approved') === 'approved') {
+        $fin += (float) $p['amount'];
+      }
+    }
+    $exp =
+      isset($s['finance_amount']) && $s['finance_amount'] !== null
+        ? (float) $s['finance_amount']
+        : null;
+    $s['finance_received'] = round($fin, 2);
+    $s['finance_due'] =
+      $exp === null ? null : round(max(0, min($exp - $fin, $s['balance'] ?? 0)), 2);
+  }
   return $s;
 }
 function loan_figures(array $l): array
 {
   $paid = 0.0;
+  $pending = 0.0;
   foreach ($l['payments'] as $p) {
-    $paid += (float) $p['amount'];
+    if (($p['approval'] ?? 'approved') === 'approved') {
+      $paid += (float) $p['amount'];
+    } else {
+      $pending += (float) $p['amount'];
+    }
+  }
+  $charges = 0.0;
+  $penalties = 0.0;
+  foreach ($l['charges'] ?? [] as $c) {
+    if (($c['approval'] ?? 'approved') === 'approved') {
+      $charges += (float) $c['amount'];
+      if ($c['kind'] === 'penalty') {
+        $penalties += (float) $c['amount'];
+      }
+    }
   }
   $l['paid'] = round($paid, 2);
-  $l['payable'] = round((float) $l['amount'] + (float) $l['interest'], 2);
+  $l['pending'] = round($pending, 2);
+  $l['charged'] = round($charges, 2);
+  $l['payable'] = round((float) $l['amount'] + (float) $l['interest'] + $charges, 2);
   $l['balance'] = round(max(0, $l['payable'] - $paid), 2);
-  $l['overdue'] =
-    $l['status'] === 'active' && $l['balance'] > 0 && $l['due_date'] && $l['due_date'] < today();
-  $l['overdue_days'] = $l['overdue']
-    ? (int) ((strtotime(today()) - strtotime($l['due_date'])) / 86400)
-    : 0;
+  $today = today();
+  $active = $l['status'] === 'active' && $l['balance'] > 0;
+  // monthly schedule (optional): equal monthly amounts from the loan date
+  $l['sched'] = null;
+  $lateFrom = null;
+  $lateAmount = 0.0;
+  $months = (int) ($l['months'] ?? 0);
+  $base = (float) $l['amount'] + (float) $l['interest'];
+  if (($l['repay'] ?? 'once') === 'monthly' && $months > 0 && $l['date']) {
+    $monthly = round($base / $months, -2);
+    $dues = [];
+    for ($i = 1; $i <= $months; $i++) {
+      $dues[] = add_months($l['date'], $i);
+    }
+    $dueN = count(array_filter($dues, fn($d) => $d <= $today));
+    $arrears = round(max(0, min($base, $dueN * $monthly) - $paid), 2);
+    $paidN = (int) floor(($paid + 0.5) / max(1, $monthly));
+    $l['sched'] = [
+      'monthly' => $monthly,
+      'dues' => $dues,
+      'due_count' => $dueN,
+      'arrears' => $active ? $arrears : 0,
+      'next' => $active ? $dues[$paidN] ?? end($dues) : null,
+    ];
+    if ($active && $arrears > 0 && isset($dues[$paidN])) {
+      $lateFrom = $dues[$paidN];
+      $lateAmount = $arrears;
+    }
+  } elseif ($active && $l['due_date'] && $l['due_date'] < $today) {
+    $lateFrom = $l['due_date'];
+    $lateAmount = $l['balance'];
+  }
+  if (!$l['balance_known']) {
+    $lateFrom = null;
+  }
+  $l['overdue'] = $lateFrom !== null;
+  $l['overdue_days'] = $lateFrom ? (int) ((strtotime($today) - strtotime($lateFrom)) / 86400) : 0;
+  // suggested penalty: rate % a month on the late amount, for each started month after the grace days, less penalties already charged
+  $rate = (float) setting('loan_penalty_rate', '0');
+  $grace = (int) setting('loan_grace_days', '0');
+  $late = $l['overdue_days'] - $grace;
+  $l['penalty_suggested'] =
+    $rate > 0 && $late > 0
+      ? max(0, round((($lateAmount * $rate) / 100) * (int) ceil($late / 30), -2) - $penalties)
+      : 0;
   return $l;
 }
 
@@ -159,7 +294,7 @@ function payments_for(string $col, array $ids): array
   $in = implode(',', array_map('intval', $ids));
   foreach (
     rows(
-      "SELECT id, sale_id, loan_id, date, amount, method, reference, note, created_by FROM payments WHERE voided_at IS NULL AND $col IN ($in) ORDER BY date, id",
+      "SELECT id, sale_id, loan_id, date, amount, method, reference, note, created_by, approval FROM payments WHERE voided_at IS NULL AND $col IN ($in) ORDER BY date, id",
     )
     as $p
   ) {
@@ -180,7 +315,15 @@ function load_sale(int $id): array
 function cast_sale(array $s): array
 {
   foreach (
-    ['price', 'credit_amount', 'credit_rate', 'credit_interest', 'credit_monthly', 'trade_in_value']
+    [
+      'price',
+      'credit_amount',
+      'credit_rate',
+      'credit_interest',
+      'credit_monthly',
+      'trade_in_value',
+      'finance_amount',
+    ]
     as $k
   ) {
     $s[$k] = $s[$k] === null ? null : (float) $s[$k];
@@ -221,6 +364,19 @@ function app_state(array $u): array
       $costs[(int) $c['car_id']][] = $c;
     }
   }
+  $payouts = [];
+  if ($mgr) {
+    foreach (
+      rows(
+        'SELECT id, car_id, date, amount, method, reference, note, approval FROM car_payouts WHERE voided_at IS NULL ORDER BY date, id',
+      )
+      as $x
+    ) {
+      $x['amount'] = (float) $x['amount'];
+      $x['id'] = (int) $x['id'];
+      $payouts[(int) $x['car_id']][] = $x;
+    }
+  }
   $outCars = [];
   foreach ($cars as $c) {
     $id = (int) $c['id'];
@@ -249,16 +405,31 @@ function app_state(array $u): array
       'notes' => $c['notes'],
       'logbook_status' => $c['logbook_status'] ?? null,
       'created_at' => $c['created_at'],
+      'stock_no' => $c['stock_no'] ?? null,
+      'ownership' => $c['ownership'] ?? 'yard',
+      'location' => $c['location'] ?? 'yard',
       'photos' => $photos[$id] ?? [],
     ];
     if ($mgr) {
       $o['buy'] = $c['buy_price'] === null ? null : (float) $c['buy_price'];
       $o['costs'] = $costs[$id] ?? [];
       $o['logbook_no'] = $c['logbook_no'] ?? null;
+      $o['engine_no'] = $c['engine_no'] ?? null;
+      $o['sourcing_id'] = isset($c['sourcing_id']) ? (int) $c['sourcing_id'] : null;
+      $o['owner_id_no'] = $c['owner_id_no'] ?? null;
+      $o['owner_name'] = $c['owner_name'] ?? null;
       $o['logbook_date'] = $c['logbook_date'] ?? null;
       $o['logbook_office'] = $c['logbook_office'] ?? null;
       $o['logbook_remarks'] = $c['logbook_remarks'] ?? null;
       $o['logbook_file'] = !empty($c['logbook_file']);
+      $o['seller_name'] = $c['seller_name'] ?? null;
+      $o['seller_phone'] = $c['seller_phone'] ?? null;
+      $o['agreement_file'] = !empty($c['agreement_file']);
+      $o['seller_amount'] =
+        isset($c['seller_amount']) && $c['seller_amount'] !== null
+          ? (float) $c['seller_amount']
+          : null;
+      $o['payouts'] = $payouts[$id] ?? [];
     }
     $outCars[] = $o;
   }
@@ -272,6 +443,21 @@ function app_state(array $u): array
   foreach ($sales as &$s) {
     $s['payments'] = $pay[$s['id']] ?? [];
     $s = sale_figures($s);
+    if (!$mgr && $s['agent_id'] !== $u['id']) {
+      foreach (
+        [
+          'commission_amount',
+          'commission_paid',
+          'commission_paid_date',
+          'commission_method',
+          'commission_ref',
+        ]
+        as $k
+      ) {
+        $s[$k] = null;
+      }
+      $s['commission_status'] = 'hidden';
+    }
   }
   unset($s);
   $out = [
@@ -290,6 +476,9 @@ function app_state(array $u): array
     ),
     'settings' => public_settings(),
     'logbook_status' => LOGBOOK_STATUS,
+    'ownership' => OWNERSHIP,
+    'locations' => VEHICLE_LOCATION,
+    'approvals' => $u['role'] === 'owner' ? approvals_count() : 0,
     'cost_types' => COST_TYPES,
     'expense_types' => EXPENSE_TYPES,
     'pay_methods' => PAY_METHODS,
@@ -297,10 +486,21 @@ function app_state(array $u): array
   ];
   if ($mgr) {
     $loans = rows(
-      'SELECT * FROM loans ORDER BY status = "active" DESC, COALESCE(date, DATE(created_at)) DESC, id DESC',
+      'SELECT * FROM loans WHERE approval <> "rejected" ORDER BY status = "active" DESC, COALESCE(date, DATE(created_at)) DESC, id DESC',
     );
     $lp = payments_for('loan_id', array_column($loans, 'id'));
-    $out['loans'] = array_map(function ($l) use ($lp) {
+    $lc = [];
+    foreach (
+      rows(
+        'SELECT id, loan_id, date, kind, amount, note, approval FROM loan_charges WHERE voided_at IS NULL ORDER BY date, id',
+      )
+      as $c
+    ) {
+      $c['amount'] = (float) $c['amount'];
+      $c['id'] = (int) $c['id'];
+      $lc[(int) $c['loan_id']][] = $c;
+    }
+    $out['loans'] = array_map(function ($l) use ($lp, $lc) {
       foreach (['amount', 'rate', 'interest'] as $k) {
         $l[$k] = $l[$k] === null ? null : (float) $l[$k];
       }
@@ -310,6 +510,7 @@ function app_state(array $u): array
       $l['legacy'] = (bool) $l['legacy'];
       $l['logbook_held'] = (bool) $l['logbook_held'];
       $l['payments'] = $lp[$l['id']] ?? [];
+      $l['charges'] = $lc[$l['id']] ?? [];
       return loan_figures($l);
     }, $loans);
     $out['expenses'] = array_map(
@@ -319,10 +520,31 @@ function app_state(array $u): array
         'category' => $e['category'],
         'description' => $e['description'],
         'amount' => (float) $e['amount'],
+        'approval' => $e['approval'] ?? 'approved',
       ],
       rows('SELECT * FROM expenses WHERE deleted_at IS NULL ORDER BY date DESC, id DESC'),
     );
   }
+  if ($mgr) {
+    $out['sourcings'] = sourcing_list();
+    $out['sourcing_buyers'] = SOURCING_BUYER;
+    $out['sourcing_status'] = SOURCING_STATUS;
+  }
+  // enquiries: managers see all, sales people see their own and unassigned ones
+  $eq = rows(
+    'SELECT * FROM enquiries WHERE deleted_at IS NULL' .
+      ($mgr ? '' : ' AND (agent_id IS NULL OR agent_id = ' . (int) $u['id'] . ')') .
+      ' ORDER BY (status IN ("won","lost")), COALESCE(follow_up, date) , id DESC',
+  );
+  $out['enquiries'] = array_map(function ($e) {
+    foreach (['id', 'car_id', 'agent_id', 'sale_id'] as $k) {
+      $e[$k] = $e[$k] === null ? null : (int) $e[$k];
+    }
+    $e['budget'] = $e['budget'] === null ? null : (float) $e['budget'];
+    return $e;
+  }, $eq);
+  $out['enq_sources'] = ENQ_SOURCES;
+  $out['enq_status'] = ENQ_STATUS;
   return $out;
 }
 function public_settings(): array
@@ -335,6 +557,8 @@ function public_settings(): array
     'credit_rate' => (float) setting('credit_rate', '0'),
     'min_deposit' => (float) setting('min_deposit', '50'),
     'hold_days' => (int) setting('hold_days', '7'),
+    'loan_penalty_rate' => (float) setting('loan_penalty_rate', '0'),
+    'loan_grace_days' => (int) setting('loan_grace_days', '0'),
   ];
 }
 
@@ -383,6 +607,7 @@ function load_seed(array $seed, string $seedDir, int $ownerId): array
           'user_id' => $ownerId,
         ]);
       }
+      update('cars', ['stock_no' => stock_no_for($id)], 'id = ?', [$id]);
       $byPlate[$c['plate']] = ['id' => $id, 'c' => $c];
       $n['cars']++;
       if ($c['status'] !== 'sold') {
@@ -481,4 +706,221 @@ function load_seed(array $seed, string $seedDir, int $ownerId): array
     audit('seed_loaded', null, null, $n);
     return $n;
   });
+}
+
+/** Everything waiting for the owner. Approving a sale also approves the payments recorded with it. */
+function approvals_list(): array
+{
+  $items = [];
+  foreach (
+    rows(
+      'SELECT s.*, c.plate, c.make, c.model, u.name AS by_name FROM sales s JOIN cars c ON c.id = s.car_id LEFT JOIN users u ON u.id = s.created_by WHERE s.voided_at IS NULL AND s.approval = "pending" ORDER BY s.id',
+    )
+    as $s
+  ) {
+    $paid = (float) val(
+      'SELECT COALESCE(SUM(amount),0) FROM payments WHERE sale_id = ? AND voided_at IS NULL',
+      [$s['id']],
+    );
+    $items[] = [
+      'type' => 'sale',
+      'id' => (int) $s['id'],
+      'date' => $s['date'],
+      'by' => $s['by_name'],
+      'amount' => $s['price'] === null ? null : (float) $s['price'],
+      'title' =>
+        ($s['reserved'] ? 'Reservation' : 'Sale') .
+        ': ' .
+        trim(($s['make'] ? $s['make'] . ' ' : '') . $s['model']) .
+        ' ' .
+        $s['plate'],
+      'detail' =>
+        ($s['buyer_name'] ?: 'Buyer') .
+        ' · ' .
+        $s['type'] .
+        ($paid ? ' · paid with it: KES ' . number_format($paid) : '') .
+        ($s['commission_amount']
+          ? ' · commission KES ' . number_format((float) $s['commission_amount'])
+          : ''),
+    ];
+  }
+  foreach (
+    rows('SELECT p.*, u.name AS by_name, s.buyer_name, s.approval AS sale_appr, c.plate, l.borrower, l.approval AS loan_appr FROM payments p LEFT JOIN users u ON u.id = p.created_by
+                   LEFT JOIN sales s ON s.id = p.sale_id LEFT JOIN cars c ON c.id = s.car_id LEFT JOIN loans l ON l.id = p.loan_id
+                   WHERE p.voided_at IS NULL AND p.approval = "pending" ORDER BY p.id')
+    as $p
+  ) {
+    if (($p['sale_appr'] ?? null) === 'pending' || ($p['loan_appr'] ?? null) === 'pending') {
+      continue;
+    } // decided with the sale / loan
+    $items[] = [
+      'type' => 'payment',
+      'id' => (int) $p['id'],
+      'date' => $p['date'],
+      'by' => $p['by_name'],
+      'amount' => (float) $p['amount'],
+      'title' => $p['sale_id']
+        ? 'Payment: ' . ($p['buyer_name'] ?: 'buyer') . ' · ' . $p['plate']
+        : 'Loan repayment: ' . $p['borrower'],
+      'detail' =>
+        (PAY_METHODS[$p['method']] ?? $p['method']) .
+        ($p['reference'] ? ' · ' . $p['reference'] : '') .
+        ($p['note'] ? ' · ' . $p['note'] : ''),
+    ];
+  }
+  foreach (
+    rows(
+      'SELECT l.*, u.name AS by_name FROM loans l LEFT JOIN users u ON u.id = l.created_by WHERE l.approval = "pending" ORDER BY l.id',
+    )
+    as $l
+  ) {
+    $items[] = [
+      'type' => 'loan',
+      'id' => (int) $l['id'],
+      'date' => $l['date'],
+      'by' => $l['by_name'],
+      'amount' => (float) $l['amount'],
+      'title' => 'Logbook loan: ' . $l['borrower'],
+      'detail' =>
+        trim(($l['vehicle'] ?? '') . ' ' . ($l['plate'] ?? '')) .
+        ($l['interest'] ? ' · interest KES ' . number_format((float) $l['interest']) : ''),
+    ];
+  }
+  foreach (
+    rows(
+      'SELECT c.*, l.borrower, u.name AS by_name FROM loan_charges c JOIN loans l ON l.id = c.loan_id LEFT JOIN users u ON u.id = c.created_by WHERE c.voided_at IS NULL AND c.approval = "pending" ORDER BY c.id',
+    )
+    as $c
+  ) {
+    $items[] = [
+      'type' => 'charge',
+      'id' => (int) $c['id'],
+      'date' => $c['date'],
+      'by' => $c['by_name'],
+      'amount' => (float) $c['amount'],
+      'title' =>
+        ($c['kind'] === 'penalty' ? 'Late penalty' : 'Loan charge') . ': ' . $c['borrower'],
+      'detail' => (string) $c['note'],
+    ];
+  }
+  foreach (
+    rows(
+      'SELECT e.*, u.name AS by_name FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.deleted_at IS NULL AND e.approval = "pending" ORDER BY e.id',
+    )
+    as $e
+  ) {
+    $items[] = [
+      'type' => 'expense',
+      'id' => (int) $e['id'],
+      'date' => $e['date'],
+      'by' => $e['by_name'],
+      'amount' => (float) $e['amount'],
+      'title' => 'Yard expense: ' . $e['category'],
+      'detail' => (string) $e['description'],
+    ];
+  }
+  foreach (
+    rows(
+      'SELECT x.*, c.plate, c.seller_name, u.name AS by_name FROM car_payouts x JOIN cars c ON c.id = x.car_id LEFT JOIN users u ON u.id = x.created_by WHERE x.voided_at IS NULL AND x.approval = "pending" ORDER BY x.id',
+    )
+    as $x
+  ) {
+    $items[] = [
+      'type' => 'payout',
+      'id' => (int) $x['id'],
+      'date' => $x['date'],
+      'by' => $x['by_name'],
+      'amount' => (float) $x['amount'],
+      'title' => 'Payment to seller: ' . ($x['seller_name'] ?: 'seller') . ' · ' . $x['plate'],
+      'detail' =>
+        (PAY_METHODS[$x['method']] ?? $x['method']) .
+        ($x['reference'] ? ' · ' . $x['reference'] : ''),
+    ];
+  }
+  foreach (
+    rows('SELECT s.*, c.plate, a.name AS agent, u.name AS by_name FROM sales s JOIN cars c ON c.id = s.car_id LEFT JOIN users a ON a.id = s.agent_id LEFT JOIN users u ON u.id = s.commission_by
+                   WHERE s.voided_at IS NULL AND s.commission_approval = "pending"')
+    as $s
+  ) {
+    $items[] = [
+      'type' => 'commission',
+      'id' => (int) $s['id'],
+      'date' => $s['commission_paid_date'],
+      'by' => $s['by_name'],
+      'amount' => (float) $s['commission_paid'],
+      'title' => 'Commission paid: ' . ($s['agent'] ?: 'agent') . ' · ' . $s['plate'],
+      'detail' =>
+        (PAY_METHODS[$s['commission_method']] ?? $s['commission_method']) .
+        ($s['commission_ref'] ? ' · ' . $s['commission_ref'] : ''),
+    ];
+  }
+  foreach (
+    rows(
+      'SELECT s.*, u.name AS by_name FROM sourcings s LEFT JOIN users u ON u.id = s.created_by WHERE s.deleted_at IS NULL AND s.status = "pending" ORDER BY s.id',
+    )
+    as $s
+  ) {
+    $items[] = [
+      'type' => 'sourcing',
+      'id' => (int) $s['id'],
+      'date' => $s['sourcing_date'],
+      'by' => $s['by_name'],
+      'amount' => $s['agreed_price'] === null ? null : (float) $s['agreed_price'],
+      'title' =>
+        'Sourced vehicle ' .
+        sourcing_ref((int) $s['id']) .
+        ': ' .
+        trim(($s['make'] ? $s['make'] . ' ' : '') . $s['model']) .
+        ' ' .
+        $s['plate'],
+      'detail' =>
+        ($s['ownership'] === 'yard' ? 'Yard-owned' : 'Third-party owned') .
+        ' · seller ' .
+        $s['seller_name'] .
+        ' · deposit KES ' .
+        number_format((float) $s['deposit']),
+    ];
+  }
+  return $items;
+}
+function approvals_count(): int
+{
+  return count(approvals_list());
+}
+/** After a payment counts: release a credit sale's logbook hold, or clear a paid-up loan. */
+function after_payment(array $p): void
+{
+  if ($p['sale_id']) {
+    $s = load_sale((int) $p['sale_id']);
+    if (
+      $s['type'] === 'credit' &&
+      $s['balance'] !== null &&
+      $s['balance'] <= 0 &&
+      $s['logbook'] === 'held'
+    ) {
+      update('sales', ['logbook' => 'pending'], 'id = ?', [$s['id']]);
+    }
+  } elseif ($p['loan_id']) {
+    $l = row('SELECT * FROM loans WHERE id = ?', [$p['loan_id']]);
+    $paid = (float) val(
+      'SELECT COALESCE(SUM(amount),0) FROM payments WHERE loan_id = ? AND voided_at IS NULL AND approval = "approved"',
+      [$l['id']],
+    );
+    $ch = (float) val(
+      'SELECT COALESCE(SUM(amount),0) FROM loan_charges WHERE loan_id = ? AND voided_at IS NULL AND approval = "approved"',
+      [$l['id']],
+    );
+    if (
+      $l['status'] === 'active' &&
+      $paid + 0.5 >= (float) $l['amount'] + (float) $l['interest'] + $ch
+    ) {
+      update('loans', ['status' => 'cleared', 'closed_at' => date('Y-m-d H:i:s')], 'id = ?', [
+        $l['id'],
+      ]);
+    }
+  }
+}
+function stock_no_for(int $id): string
+{
+  return setting('stock_prefix', 'DM') . '-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
 }

@@ -8,7 +8,7 @@ function viewReports() {
     gross = sum(withCost.map((s) => s.price - carCost(car(s.car_id))));
   const col = collectedIn(m),
     exp = (S_.expenses || []).filter((e) => e.date.startsWith(m)),
-    expT = sum(exp.map((e) => e.amount));
+    expT = sum(exp.filter((e) => e.approval !== 'pending').map((e) => e.amount));
   const byM = {};
   col.forEach((p) => (byM[p.method] = (byM[p.method] || 0) + p.amount));
   const months = Array.from({ length: 6 }, (_, i) => addMonthsP(S_.today.slice(0, 7), i - 5));
@@ -50,7 +50,7 @@ function viewReports() {
           .join('') || '<tr><td colspan="4" class="empty">No sales this month.</td></tr>'
       }</tbody></table></div></div>
       <div class="card"><div class="card-h"><h3>Yard expenses</h3></div><div class="tbl-wrap"><table class="tbl"><tbody>
-      ${exp.map((e) => `<tr><td class="nw muted">${fmtDs(e.date)}</td><td>${esc(e.category)}${e.description ? `<div class="muted" style="font-size:12px">${esc(e.description)}</div>` : ''}</td><td class="r num">${K(e.amount)}</td><td class="r"><button class="btn sm danger" data-de="${e.id}">×</button></td></tr>`).join('') || '<tr><td class="empty">No expenses this month.</td></tr>'}</tbody></table></div></div></div>`,
+      ${exp.map((e) => `<tr><td class="nw muted">${fmtDs(e.date)}</td><td>${esc(e.category)} ${apprPill(e.approval)}${e.description ? `<div class="muted" style="font-size:12px">${esc(e.description)}</div>` : ''}</td><td class="r num">${K(e.amount)}</td><td class="r"><button class="btn sm danger" data-de="${e.id}">×</button></td></tr>`).join('') || '<tr><td class="empty">No expenses this month.</td></tr>'}</tbody></table></div></div></div>`,
     bind() {
       $('#rM').onchange = (e) => {
         ui.month = e.target.value;
@@ -66,13 +66,13 @@ function viewReports() {
               label: 'Add',
               cls: 'primary',
               fn: async (bg) => {
-                await API.post('expenses.add', {
+                const r = await API.post('expenses.add', {
                   category: fv(bg, 'eC'),
                   amount: fv(bg, 'eA'),
                   date: fv(bg, 'eD'),
                   description: fv(bg, 'eN'),
                 });
-                await refresh('Expense added');
+                await refresh(sentMsg(r, 'Expense added'));
               },
             },
           ]
@@ -94,7 +94,7 @@ function viewReports() {
         const all = [
           ...S_.sales.flatMap((s) => s.payments),
           ...(S_.loans || []).flatMap((l) => l.payments),
-        ].filter((p) => !['before', 'tradein'].includes(p.method));
+        ].filter((p) => p.approval !== 'pending' && !['before', 'tradein'].includes(p.method));
         charts.push(
           new Chart($('#chCol'), {
             type: 'bar',

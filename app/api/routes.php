@@ -272,7 +272,19 @@ return [
         'inspection' => $insp ? json_encode($insp) : null,
         'featured' => !empty($in['featured']) ? 1 : 0,
         'notes' => str_in($in, 'notes', 2000),
+        'ownership' => isset(OWNERSHIP[$in['ownership'] ?? '']) ? $in['ownership'] : 'yard',
+        'location' => isset(VEHICLE_LOCATION[$in['location'] ?? '']) ? $in['location'] : 'yard',
+        'engine_no' => ($en = str_in($in, 'engine_no', 40)) ? strtoupper($en) : null,
+        'seller_name' => str_in($in, 'seller_name', 120),
+        'seller_phone' => phone_ok(str_in($in, 'seller_phone', 30), "seller's phone number"),
+        'seller_amount' =>
+          isset($in['seller_amount']) && $in['seller_amount'] !== ''
+            ? money_in($in, 'seller_amount')
+            : null,
       ];
+      if ($data['ownership'] !== 'yard' && !$data['seller_name']) {
+        fail("Enter the owner / seller's name for a third-party car.");
+      }
       if ($id) {
         $c = car_or_fail($id);
         $lb = logbook_in($in, $c);
@@ -292,6 +304,7 @@ return [
         $lb = logbook_in($in);
         $data += $lb;
         $id = insert('cars', $data);
+        update('cars', ['stock_no' => stock_no_for($id)], 'id = ?', [$id]);
         logbook_logged($id, [], $lb, $u['id']);
         audit('car_add', 'car', $id, ['plate' => $plate, 'model' => $model]);
       }
@@ -642,6 +655,7 @@ return [
             'notes' => 'Traded in by ' . $name . '.',
             'created_by' => $u['id'],
           ]);
+          update('cars', ['stock_no' => stock_no_for($tiCar)], 'id = ?', [$tiCar]);
         }
         $paidBefore = $existing
           ? (float) val(
@@ -660,6 +674,22 @@ return [
           'notes' => str_in($in, 'notes', 1000),
           'date' => $date,
         ];
+        if (isset($in['commission']) && $in['commission'] !== '') {
+          if (!in_array($u['role'], ['owner', 'manager'], true)) {
+            fail('Only the owner or a manager can set the commission.');
+          }
+          $data['commission_amount'] = money_in($in, 'commission') ?: null;
+        }
+        $appr = approval_for($u);
+        if (!$existing || $appr['approval'] === 'pending') {
+          $data += $appr;
+        }
+        $enq = int_in($in, 'enquiry_id', false);
+        if ($enq && row('SELECT id FROM enquiries WHERE id = ? AND deleted_at IS NULL', [$enq])) {
+          $data['enquiry_id'] = $enq;
+        } else {
+          $enq = null;
+        }
         if ($reserveOnly) {
           if ($now <= 0) {
             fail('Enter the booking deposit.');
@@ -711,6 +741,14 @@ return [
             ];
           } elseif ($type === 'bank') {
             $data['bank'] = str_in($in, 'bank', 60, true);
+            $data['finance_ref'] = str_in($in, 'finance_ref', 60);
+            $data['finance_amount'] =
+              isset($in['finance_amount']) && $in['finance_amount'] !== ''
+                ? money_in($in, 'finance_amount', true, false)
+                : round($price - $upfront, 2);
+            if ($data['finance_amount'] + $upfront > $price + 0.5) {
+              fail('The financed amount plus what the buyer has paid is more than the price.');
+            }
           } elseif ($upfront + 0.5 < $price) {
             fail(
               'A cash sale needs the full price. Choose "Credit" for instalments, or "Reserve" for a booking deposit.',
@@ -731,32 +769,37 @@ return [
             ],
           );
           if ($tiv > 0) {
-            insert('payments', [
-              'sale_id' => $sid,
-              'date' => $date,
-              'amount' => $tiv,
-              'method' => 'tradein',
-              'note' => 'Trade-in car',
-              'created_by' => $u['id'],
-            ]);
+            insert(
+              'payments',
+              [
+                'sale_id' => $sid,
+                'date' => $date,
+                'amount' => $tiv,
+                'method' => 'tradein',
+                'note' => 'Trade-in car',
+                'created_by' => $u['id'],
+              ] + $appr,
+            );
           }
         }
         if ($now > 0) {
-          add_payment([
-            'sale_id' => $sid,
-            'date' => $date,
-            'amount' => $now,
-            'method' => $method,
-            'reference' => str_in($in, 'reference', 60),
-            'note' => $reserveOnly
-              ? 'Booking deposit'
-              : ($type === 'credit'
-                ? 'Deposit'
-                : ($existing
-                  ? 'Balance'
-                  : 'Payment')),
-            'created_by' => $u['id'],
-          ]);
+          add_payment(
+            [
+              'sale_id' => $sid,
+              'date' => $date,
+              'amount' => $now,
+              'method' => $method,
+              'reference' => str_in($in, 'reference', 60),
+              'note' => $reserveOnly
+                ? 'Booking deposit'
+                : ($type === 'credit'
+                  ? 'Deposit'
+                  : ($existing
+                    ? 'Balance'
+                    : 'Payment')),
+              'created_by' => $u['id'],
+            ] + $appr,
+          );
         }
         update(
           'cars',
@@ -764,12 +807,26 @@ return [
           'id = ?',
           [$c['id']],
         );
+        if ($enq) {
+          update(
+            'enquiries',
+            [
+              'status' => $reserveOnly ? 'negotiating' : 'won',
+              'sale_id' => $sid,
+              'car_id' => $c['id'],
+              'updated_at' => date('Y-m-d H:i:s'),
+            ],
+            'id = ?',
+            [$enq],
+          );
+        }
         audit($reserveOnly ? 'car_reserved' : 'car_sold', 'sale', $sid, [
           'car' => $c['plate'],
           'price' => $price,
           'type' => $type,
+          'approval' => $appr['approval'],
         ]);
-        return ['ok' => true, 'sale_id' => $sid];
+        return ['ok' => true, 'sale_id' => $sid, 'pending' => $appr['approval'] === 'pending'];
       });
     },
   ],
@@ -783,26 +840,32 @@ return [
       if ($date > today()) {
         fail('The date cannot be in the future.');
       }
-      $id = add_payment([
-        'sale_id' => $s['id'],
-        'date' => $date,
-        'amount' => $amt,
-        'method' => method_in($in),
-        'reference' => str_in($in, 'reference', 60),
-        'note' => str_in($in, 'note', 200) ?? ($s['type'] === 'credit' ? 'Instalment' : 'Payment'),
-        'created_by' => $u['id'],
-      ]);
-      $s2 = load_sale((int) $s['id']);
-      if (
-        $s2['type'] === 'credit' &&
-        $s2['balance'] !== null &&
-        $s2['balance'] <= 0 &&
-        $s2['logbook'] === 'held'
-      ) {
-        update('sales', ['logbook' => 'pending'], 'id = ?', [$s['id']]);
+      $id = add_payment(
+        [
+          'sale_id' => $s['id'],
+          'date' => $date,
+          'amount' => $amt,
+          'method' => method_in($in),
+          'reference' => str_in($in, 'reference', 60),
+          'note' =>
+            str_in($in, 'note', 200) ?? ($s['type'] === 'credit' ? 'Instalment' : 'Payment'),
+          'created_by' => $u['id'],
+        ] + ($appr = approval_for($u)),
+      );
+      if ($appr['approval'] === 'approved') {
+        after_payment(['sale_id' => $s['id'], 'loan_id' => null]);
       }
-      audit('payment_add', 'sale', (int) $s['id'], ['payment' => $id, 'amount' => $amt]);
-      return ['ok' => true, 'balance' => $s2['balance']];
+      $s2 = load_sale((int) $s['id']);
+      audit('payment_add', 'sale', (int) $s['id'], [
+        'payment' => $id,
+        'amount' => $amt,
+        'approval' => $appr['approval'],
+      ]);
+      return [
+        'ok' => true,
+        'balance' => $s2['balance'],
+        'pending' => $appr['approval'] === 'pending',
+      ];
     },
   ],
   'sales.edit' => [
@@ -878,7 +941,19 @@ return [
       if (!in_array($to, ['pending', 'initiated', 'transferred', 'held'], true)) {
         fail('Invalid step.');
       }
-      if ($to === 'transferred' && $s['type'] === 'credit' && ($s['balance'] ?? 0) > 0) {
+      if (
+        in_array($to, ['initiated', 'transferred'], true) &&
+        ($s['approval'] ?? 'approved') !== 'approved'
+      ) {
+        fail(
+          'This sale is waiting for the owner\'s approval. Release the logbook after it is approved.',
+        );
+      }
+      if (
+        $to === 'transferred' &&
+        in_array($s['type'], ['credit', 'bank'], true) &&
+        ($s['balance'] ?? 0) > 0
+      ) {
         fail(
           'The buyer still owes KES ' .
             number_format((float) $s['balance']) .
@@ -967,7 +1042,12 @@ return [
           date_in($in, 'due_date', false) ?? ($months ? add_months($date, $months) : null),
         'logbook_held' => !empty($in['logbook_held']) ? 1 : 0,
         'notes' => str_in($in, 'notes', 1000),
+        'security' => ($in['security'] ?? '') === 'vehicle' ? 'vehicle' : 'logbook',
+        'repay' => ($in['repay'] ?? '') === 'monthly' ? 'monthly' : 'once',
       ];
+      if ($data['repay'] === 'monthly' && !$months) {
+        fail('Enter the number of months for monthly repayments.');
+      }
       if ($id) {
         $l = row('SELECT * FROM loans WHERE id = ?', [$id]);
         if (!$l) {
@@ -985,7 +1065,11 @@ return [
               'SELECT COALESCE(SUM(amount),0) FROM payments WHERE loan_id = ? AND voided_at IS NULL',
               [$id],
             );
-            $before = round($data['amount'] + $data['interest'] - $bal - $other, 2);
+            $ch = (float) val(
+              'SELECT COALESCE(SUM(amount),0) FROM loan_charges WHERE loan_id = ? AND voided_at IS NULL AND approval = "approved"',
+              [$id],
+            );
+            $before = round($data['amount'] + $data['interest'] + $ch - $bal - $other, 2);
             if ($before < 0) {
               fail('That balance is more than the amount owed.');
             }
@@ -1009,7 +1093,7 @@ return [
         });
         audit('loan_edit', 'loan', $id);
       } else {
-        $id = insert('loans', $data + ['created_by' => $u['id']]);
+        $id = insert('loans', $data + ['created_by' => $u['id']] + approval_for($u));
         audit('loan_add', 'loan', $id, ['amount' => $amount, 'borrower' => $data['borrower']]);
       }
       return ['ok' => true, 'id' => $id];
@@ -1026,31 +1110,34 @@ return [
       if ($l['status'] !== 'active') {
         fail('This loan is closed.');
       }
+      if (($l['approval'] ?? 'approved') !== 'approved') {
+        fail('This loan is waiting for the owner\'s approval.');
+      }
       $amt = money_in($in, 'amount', true, false);
       $date = date_in($in, 'date', false) ?? today();
       if ($date > today()) {
         fail('The date cannot be in the future.');
       }
-      $pid = add_payment([
-        'loan_id' => $l['id'],
-        'date' => $date,
-        'amount' => $amt,
-        'method' => method_in($in),
-        'reference' => str_in($in, 'reference', 60),
-        'note' => str_in($in, 'note', 200) ?? 'Repayment',
-        'created_by' => $u['id'],
-      ]);
-      $paid = (float) val(
-        'SELECT COALESCE(SUM(amount),0) FROM payments WHERE loan_id = ? AND voided_at IS NULL',
-        [$l['id']],
+      $pid = add_payment(
+        [
+          'loan_id' => $l['id'],
+          'date' => $date,
+          'amount' => $amt,
+          'method' => method_in($in),
+          'reference' => str_in($in, 'reference', 60),
+          'note' => str_in($in, 'note', 200) ?? 'Repayment',
+          'created_by' => $u['id'],
+        ] + ($appr = approval_for($u)),
       );
-      if ($paid + 0.5 >= (float) $l['amount'] + (float) $l['interest']) {
-        update('loans', ['status' => 'cleared', 'closed_at' => date('Y-m-d H:i:s')], 'id = ?', [
-          $l['id'],
-        ]);
+      if ($appr['approval'] === 'approved') {
+        after_payment(['sale_id' => null, 'loan_id' => $l['id']]);
       }
-      audit('loan_payment', 'loan', (int) $l['id'], ['payment' => $pid, 'amount' => $amt]);
-      return ['ok' => true];
+      audit('loan_payment', 'loan', (int) $l['id'], [
+        'payment' => $pid,
+        'amount' => $amt,
+        'approval' => $appr['approval'],
+      ]);
+      return ['ok' => true, 'pending' => $appr['approval'] === 'pending'];
     },
   ],
   'loans.close' => [
@@ -1079,6 +1166,618 @@ return [
     },
   ],
 
+  /* ---------- approvals (owner) ---------- */
+  'approvals.list' => [
+    'GET',
+    function () {
+      require_user('owner');
+      return approvals_list();
+    },
+  ],
+  'approvals.decide' => [
+    'POST',
+    function ($in) {
+      $u = require_user('owner');
+      $type = (string) ($in['type'] ?? '');
+      $id = int_in($in, 'id');
+      $ok = !empty($in['approve']);
+      $why = $ok ? null : str_in($in, 'reason', 200, true);
+      $stamp = [
+        'approval' => $ok ? 'approved' : 'rejected',
+        'approved_by' => $u['id'],
+        'approved_at' => date('Y-m-d H:i:s'),
+        'reject_reason' => $why,
+      ];
+      tx(function () use ($type, $id, $ok, $why, $stamp, $u) {
+        switch ($type) {
+          case 'sale':
+            $s = row(
+              'SELECT * FROM sales WHERE id = ? AND voided_at IS NULL AND approval = "pending"',
+              [$id],
+            );
+            if (!$s) {
+              fail('Already decided.', 409);
+            }
+            update('sales', $stamp, 'id = ?', [$id]);
+            $pp = rows(
+              'SELECT * FROM payments WHERE sale_id = ? AND voided_at IS NULL AND approval = "pending"',
+              [$id],
+            );
+            if ($ok) {
+              foreach ($pp as $p) {
+                update('payments', array_diff_key($stamp, ['reject_reason' => 1]), 'id = ?', [
+                  $p['id'],
+                ]);
+              }
+              after_payment(['sale_id' => $id, 'loan_id' => null]);
+            } else {
+              update(
+                'sales',
+                ['voided_at' => date('Y-m-d H:i:s'), 'void_reason' => 'Not approved: ' . $why],
+                'id = ?',
+                [$id],
+              );
+              q(
+                'UPDATE payments SET voided_at = NOW(), void_reason = ?, approval = "rejected" WHERE sale_id = ? AND voided_at IS NULL',
+                ['Sale not approved: ' . $why, $id],
+              );
+              update('cars', ['status' => 'available', 'sold_date' => null], 'id = ?', [
+                $s['car_id'],
+              ]);
+              if ($s['trade_in_car']) {
+                update(
+                  'cars',
+                  [
+                    'deleted_at' => date('Y-m-d H:i:s'),
+                    'notes' => 'Trade-in removed: the sale was not approved.',
+                  ],
+                  'id = ?',
+                  [$s['trade_in_car']],
+                );
+              }
+            }
+            break;
+          case 'payment':
+            $p = row(
+              'SELECT * FROM payments WHERE id = ? AND voided_at IS NULL AND approval = "pending"',
+              [$id],
+            );
+            if (!$p) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'payments',
+              $ok
+                ? array_diff_key($stamp, ['reject_reason' => 1])
+                : [
+                  'approval' => 'rejected',
+                  'approved_by' => $u['id'],
+                  'approved_at' => $stamp['approved_at'],
+                  'voided_at' => $stamp['approved_at'],
+                  'void_reason' => 'Not approved: ' . $why,
+                ],
+              'id = ?',
+              [$id],
+            );
+            if ($ok) {
+              after_payment($p);
+            }
+            break;
+          case 'loan':
+            if (!row('SELECT id FROM loans WHERE id = ? AND approval = "pending"', [$id])) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'loans',
+              $stamp +
+                ($ok ? [] : ['status' => 'written_off', 'closed_at' => $stamp['approved_at']]),
+              'id = ?',
+              [$id],
+            );
+            break;
+          case 'expense':
+            if (!row('SELECT id FROM expenses WHERE id = ? AND approval = "pending"', [$id])) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'expenses',
+              $stamp + ($ok ? [] : ['deleted_at' => $stamp['approved_at']]),
+              'id = ?',
+              [$id],
+            );
+            break;
+          case 'payout':
+            if (
+              !row(
+                'SELECT id FROM car_payouts WHERE id = ? AND approval = "pending" AND voided_at IS NULL',
+                [$id],
+              )
+            ) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'car_payouts',
+              $stamp + ($ok ? [] : ['voided_at' => $stamp['approved_at']]),
+              'id = ?',
+              [$id],
+            );
+            break;
+          case 'charge':
+            if (
+              !row(
+                'SELECT id FROM loan_charges WHERE id = ? AND approval = "pending" AND voided_at IS NULL',
+                [$id],
+              )
+            ) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'loan_charges',
+              $stamp + ($ok ? [] : ['voided_at' => $stamp['approved_at']]),
+              'id = ?',
+              [$id],
+            );
+            break;
+          case 'commission':
+            if (
+              !row('SELECT id FROM sales WHERE id = ? AND commission_approval = "pending"', [$id])
+            ) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'sales',
+              $ok
+                ? ['commission_approval' => 'approved']
+                : [
+                  'commission_approval' => null,
+                  'commission_paid' => null,
+                  'commission_paid_date' => null,
+                  'commission_method' => null,
+                  'commission_ref' => null,
+                  'commission_by' => null,
+                ],
+              'id = ?',
+              [$id],
+            );
+            break;
+          case 'sourcing':
+            $r = row(
+              'SELECT * FROM sourcings WHERE id = ? AND deleted_at IS NULL AND status = "pending"',
+              [$id],
+            );
+            if (!$r) {
+              fail('Already decided.', 409);
+            }
+            update(
+              'sourcings',
+              [
+                'status' => $ok ? 'approved' : 'rejected',
+                'approved_by' => $u['id'],
+                'approved_at' => $stamp['approved_at'],
+                'reject_reason' => $why,
+              ],
+              'id = ?',
+              [$id],
+            );
+            if ($ok) {
+              sourcing_to_inventory($r);
+            }
+            break;
+          default:
+            fail('Unknown item.');
+        }
+        audit($ok ? 'approved' : 'rejected', $type, $id, $why ? ['reason' => $why] : []);
+      });
+      return ['ok' => true];
+    },
+  ],
+
+  /* ---------- commissions ---------- */
+  'commissions.set' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $s = load_sale(int_in($in, 'sale_id'));
+      if ($s['commission_paid'] !== null) {
+        fail('This commission has already been paid.');
+      }
+      $amt = isset($in['amount']) && $in['amount'] !== '' ? money_in($in, 'amount') : null;
+      $agent = int_in($in, 'agent_id', false) ?: $s['agent_id'];
+      if ($agent && !row('SELECT id FROM users WHERE id = ?', [$agent])) {
+        fail('Choose the agent.');
+      }
+      update('sales', ['commission_amount' => $amt ?: null, 'agent_id' => $agent], 'id = ?', [
+        $s['id'],
+      ]);
+      audit('commission_set', 'sale', (int) $s['id'], ['amount' => $amt, 'agent' => $agent]);
+      return ['ok' => true];
+    },
+  ],
+  'commissions.pay' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $s = load_sale(int_in($in, 'sale_id'));
+      if ($s['commission_status'] !== 'payable') {
+        fail(
+          $s['commission_status'] === 'agreed'
+            ? 'The commission becomes payable when the sale is approved and fully paid.'
+            : 'There is no commission to pay on this sale.',
+        );
+      }
+      $amt = money_in($in, 'amount', true, false);
+      $method = method_in($in);
+      if ($method === 'mpesa' && $amt > MPESA_MAX) {
+        fail('M-Pesa allows up to KES ' . number_format(MPESA_MAX) . ' in one transaction.');
+      }
+      $date = date_in($in, 'date', false) ?? today();
+      if ($date > today()) {
+        fail('The date cannot be in the future.');
+      }
+      update(
+        'sales',
+        [
+          'commission_paid' => $amt,
+          'commission_paid_date' => $date,
+          'commission_method' => $method,
+          'commission_ref' => str_in($in, 'reference', 60),
+          'commission_by' => $u['id'],
+          'commission_approval' => approval_for($u)['approval'],
+        ],
+        'id = ?',
+        [$s['id']],
+      );
+      audit('commission_paid', 'sale', (int) $s['id'], ['amount' => $amt]);
+      return ['ok' => true, 'pending' => $u['role'] !== 'owner'];
+    },
+  ],
+
+  /* ---------- consignment / sourced cars: seller agreement and payments to the seller ---------- */
+  'cars.agreement' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $c = car_or_fail(int_in($in, 'car_id'));
+      $f = $_FILES['file'] ?? null;
+      if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+        fail('Choose the agreement scan or photo.');
+      }
+      if ($f['size'] > 5 * 1024 * 1024) {
+        fail('The file is over 5 MB.');
+      }
+      $bin = file_get_contents($f['tmp_name']);
+      $dir = APP_DIR . '/storage/agreements';
+      if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+        fail('Could not create the agreements folder on the server.');
+      }
+      $name = 'ag' . $c['id'] . '-' . bin2hex(random_bytes(8));
+      if (str_starts_with($bin, '%PDF-')) {
+        $name .= '.pdf';
+        if (!move_uploaded_file($f['tmp_name'], "$dir/$name")) {
+          fail('Could not save the file.');
+        }
+      } else {
+        $info = @getimagesizefromstring($bin);
+        if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+          fail('The agreement must be a PDF, JPG or PNG.');
+        }
+        $img = @imagecreatefromstring($bin);
+        if (!$img) {
+          fail('That image could not be read.');
+        }
+        $name .= '.jpg';
+        resize_save($img, 2200, "$dir/$name", 85);
+        imagedestroy($img);
+      }
+      if ($c['agreement_file'] && is_file("$dir/" . basename($c['agreement_file']))) {
+        @unlink("$dir/" . basename($c['agreement_file']));
+      }
+      update('cars', ['agreement_file' => $name], 'id = ?', [$c['id']]);
+      audit('agreement_scan', 'car', (int) $c['id']);
+      return ['ok' => true];
+    },
+  ],
+  'cars.agreement_file' => [
+    'GET',
+    function ($in) {
+      require_user('manager');
+      $c = car_or_fail(int_in($in, 'car_id'));
+      $p = APP_DIR . '/storage/agreements/' . basename((string) $c['agreement_file']);
+      if (!$c['agreement_file'] || !is_file($p)) {
+        fail('No agreement on file for this car.', 404);
+      }
+      header('Content-Type: ' . (str_ends_with($p, '.pdf') ? 'application/pdf' : 'image/jpeg'));
+      header(
+        'Content-Disposition: inline; filename="agreement-' .
+          preg_replace('/[^A-Za-z0-9]/', '', (string) $c['plate']) .
+          (str_ends_with($p, '.pdf') ? '.pdf' : '.jpg') .
+          '"',
+      );
+      header('Content-Length: ' . filesize($p));
+      header('Cache-Control: private, no-store');
+      readfile($p);
+      exit();
+    },
+  ],
+  'payouts.add' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $c = car_or_fail(int_in($in, 'car_id'));
+      if (($c['ownership'] ?? 'yard') === 'yard' && empty($c['sourcing_id'])) {
+        fail('Payments to a seller are for third-party or sourced cars.');
+      }
+      $amt = money_in($in, 'amount', true, false);
+      $method = method_in($in);
+      if ($method === 'mpesa' && $amt > MPESA_MAX) {
+        fail('M-Pesa allows up to KES ' . number_format(MPESA_MAX) . ' in one transaction.');
+      }
+      $date = date_in($in, 'date', false) ?? today();
+      if ($date > today()) {
+        fail('The date cannot be in the future.');
+      }
+      $id = insert(
+        'car_payouts',
+        [
+          'car_id' => $c['id'],
+          'date' => $date,
+          'amount' => $amt,
+          'method' => $method,
+          'reference' => str_in($in, 'reference', 60),
+          'note' => str_in($in, 'note', 200),
+          'created_by' => $u['id'],
+        ] + approval_for($u),
+      );
+      audit('payout_add', 'car', (int) $c['id'], ['payout' => $id, 'amount' => $amt]);
+      return ['ok' => true, 'pending' => $u['role'] !== 'owner'];
+    },
+  ],
+
+  /* ---------- stock-take: which cars are physically in the yard ---------- */
+  'stocktake.save' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $present = array_map('intval', (array) ($in['present'] ?? []));
+      $expected = rows(
+        'SELECT id, plate, stock_no, make, model FROM cars WHERE deleted_at IS NULL AND status <> "sold" AND ownership <> "sourced"',
+      );
+      $missing = array_values(
+        array_map(
+          fn($c) => [
+            'id' => (int) $c['id'],
+            'stock_no' => $c['stock_no'],
+            'plate' => $c['plate'],
+            'car' => trim(($c['make'] ?? '') . ' ' . $c['model']),
+          ],
+          array_filter($expected, fn($c) => !in_array((int) $c['id'], $present, true)),
+        ),
+      );
+      $id = insert('stocktakes', [
+        'date' => today(),
+        'user_id' => $u['id'],
+        'expected' => count($expected),
+        'present' => count($expected) - count($missing),
+        'missing' => json_encode($missing),
+        'notes' => str_in($in, 'notes', 500),
+      ]);
+      audit('stocktake', 'stocktake', $id, [
+        'expected' => count($expected),
+        'missing' => count($missing),
+      ]);
+      return ['ok' => true, 'id' => $id, 'missing' => $missing];
+    },
+  ],
+  'stocktake.list' => [
+    'GET',
+    function () {
+      require_user('manager');
+      return array_map(function ($r) {
+        $r['missing'] = json_decode((string) $r['missing'], true) ?: [];
+        return $r;
+      }, rows(
+        'SELECT s.id, s.date, s.expected, s.present, s.missing, s.notes, s.created_at, u.name FROM stocktakes s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 20',
+      ));
+    },
+  ],
+
+  /* ---------- enquiries (BP-003) ---------- */
+  'enquiries.save' => [
+    'POST',
+    function ($in) {
+      $u = require_user();
+      $id = int_in($in, 'id', false);
+      $src = (string) ($in['source'] ?? '');
+      if (!isset(ENQ_SOURCES[$src])) {
+        fail('Choose where the enquiry came from.');
+      }
+      $st = (string) ($in['status'] ?? 'new');
+      if (!isset(ENQ_STATUS[$st])) {
+        fail('Choose the status.');
+      }
+      $car = int_in($in, 'car_id', false);
+      if ($car && !row('SELECT id FROM cars WHERE id = ? AND deleted_at IS NULL', [$car])) {
+        $car = null;
+      }
+      $agent = int_in($in, 'agent_id', false) ?: null;
+      if ($u['role'] === 'sales' && $agent && $agent !== $u['id']) {
+        $agent = $u['id'];
+      }
+      $data = [
+        'date' => date_in($in, 'date', false) ?? today(),
+        'name' => str_in($in, 'name', 120, true),
+        'phone' => phone_ok(str_in($in, 'phone', 30), "customer's phone number"),
+        'car_id' => $car,
+        'interest' => str_in($in, 'interest', 200),
+        'source' => $src,
+        'agent_id' => $agent,
+        'status' => $st,
+        'follow_up' => date_in($in, 'follow_up', false),
+        'budget' => isset($in['budget']) && $in['budget'] !== '' ? money_in($in, 'budget') : null,
+        'notes' => str_in($in, 'notes', 2000),
+        'lost_reason' => $st === 'lost' ? str_in($in, 'lost_reason', 200, true) : null,
+      ];
+      if ($id) {
+        $e = row('SELECT * FROM enquiries WHERE id = ? AND deleted_at IS NULL', [$id]);
+        if (!$e) {
+          fail('Enquiry not found.', 404);
+        }
+        if ($u['role'] === 'sales' && $e['agent_id'] && (int) $e['agent_id'] !== $u['id']) {
+          fail('This enquiry belongs to another agent.', 403);
+        }
+        update('enquiries', $data + ['updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$id]);
+        if ($e['status'] !== $st) {
+          audit('enquiry_status', 'enquiry', $id, ['to' => $st]);
+        }
+      } else {
+        $id = insert(
+          'enquiries',
+          $data + [
+            'created_by' => $u['id'],
+            'agent_id' => $agent ?? ($u['role'] === 'sales' ? $u['id'] : null),
+          ],
+        );
+        audit('enquiry_add', 'enquiry', $id, ['source' => $src]);
+      }
+      return ['ok' => true, 'id' => $id];
+    },
+  ],
+  'enquiries.delete' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $id = int_in($in, 'id');
+      update('enquiries', ['deleted_at' => date('Y-m-d H:i:s')], 'id = ?', [$id]);
+      audit('enquiry_delete', 'enquiry', $id);
+      return ['ok' => true];
+    },
+  ],
+
+  /* ---------- financiers (CF-05) ---------- */
+  'finance.receive' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $s = load_sale(int_in($in, 'sale_id'));
+      if ($s['type'] !== 'bank') {
+        fail('This is not a bank-financed sale.');
+      }
+      $amt = money_in($in, 'amount', true, false);
+      $date = date_in($in, 'date', false) ?? today();
+      if ($date > today()) {
+        fail('The date cannot be in the future.');
+      }
+      $pid = add_payment(
+        [
+          'sale_id' => $s['id'],
+          'date' => $date,
+          'amount' => $amt,
+          'method' => 'financier',
+          'reference' => str_in($in, 'reference', 60),
+          'note' => 'From ' . ($s['bank'] ?: 'the financier'),
+          'created_by' => $u['id'],
+        ] + ($appr = approval_for($u)),
+      );
+      if ($appr['approval'] === 'approved') {
+        after_payment(['sale_id' => $s['id'], 'loan_id' => null]);
+      }
+      audit('finance_received', 'sale', (int) $s['id'], [
+        'payment' => $pid,
+        'amount' => $amt,
+        'approval' => $appr['approval'],
+      ]);
+      return ['ok' => true, 'pending' => $appr['approval'] === 'pending'];
+    },
+  ],
+  'finance.edit' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $s = load_sale(int_in($in, 'sale_id'));
+      if ($s['type'] !== 'bank') {
+        fail('This is not a bank-financed sale.');
+      }
+      update(
+        'sales',
+        [
+          'bank' => str_in($in, 'bank', 60, true),
+          'finance_ref' => str_in($in, 'finance_ref', 60),
+          'finance_amount' =>
+            isset($in['finance_amount']) && $in['finance_amount'] !== ''
+              ? money_in($in, 'finance_amount')
+              : null,
+        ],
+        'id = ?',
+        [$s['id']],
+      );
+      audit('finance_edit', 'sale', (int) $s['id']);
+      return ['ok' => true];
+    },
+  ],
+
+  /* ---------- loan charges and logbook release (A-05, BP-006) ---------- */
+  'loans.charge' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $l = row('SELECT * FROM loans WHERE id = ?', [int_in($in, 'loan_id')]);
+      if (!$l) {
+        fail('Loan not found.', 404);
+      }
+      if ($l['status'] !== 'active') {
+        fail('This loan is closed.');
+      }
+      $kind = ($in['kind'] ?? 'penalty') === 'fee' ? 'fee' : 'penalty';
+      $amt = money_in($in, 'amount', true, false);
+      $id = insert(
+        'loan_charges',
+        [
+          'loan_id' => $l['id'],
+          'date' => date_in($in, 'date', false) ?? today(),
+          'kind' => $kind,
+          'amount' => $amt,
+          'note' => str_in($in, 'note', 200),
+          'created_by' => $u['id'],
+        ] + ($appr = approval_for($u)),
+      );
+      audit('loan_charge', 'loan', (int) $l['id'], [
+        'charge' => $id,
+        'amount' => $amt,
+        'kind' => $kind,
+      ]);
+      return ['ok' => true, 'pending' => $appr['approval'] === 'pending'];
+    },
+  ],
+  'loans.release' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $l = row('SELECT * FROM loans WHERE id = ?', [int_in($in, 'id')]);
+      if (!$l) {
+        fail('Loan not found.', 404);
+      }
+      if ($l['status'] !== 'cleared') {
+        fail('Release the logbook or vehicle after the loan is fully paid (cleared).');
+      }
+      if ($l['released_at']) {
+        fail('Already released.');
+      }
+      update(
+        'loans',
+        [
+          'released_at' => date('Y-m-d H:i:s'),
+          'released_to' => str_in($in, 'released_to', 120, true),
+          'released_by' => $u['id'],
+          'logbook_held' => 0,
+        ],
+        'id = ?',
+        [$l['id']],
+      );
+      audit('loan_release', 'loan', (int) $l['id'], ['to' => $in['released_to'] ?? '']);
+      return ['ok' => true];
+    },
+  ],
+
   /* ---------- yard expenses ---------- */
   'expenses.add' => [
     'POST',
@@ -1088,15 +1787,21 @@ return [
       if (!in_array($cat, EXPENSE_TYPES, true)) {
         fail('Choose the type of expense.');
       }
-      $id = insert('expenses', [
-        'date' => date_in($in, 'date', false) ?? today(),
-        'category' => $cat,
-        'description' => str_in($in, 'description', 200),
-        'amount' => money_in($in, 'amount', true, false),
-        'created_by' => $u['id'],
+      $id = insert(
+        'expenses',
+        [
+          'date' => date_in($in, 'date', false) ?? today(),
+          'category' => $cat,
+          'description' => str_in($in, 'description', 200),
+          'amount' => money_in($in, 'amount', true, false),
+          'created_by' => $u['id'],
+        ] + ($appr = approval_for($u)),
+      );
+      audit('expense_add', 'expense', $id, [
+        'amount' => $in['amount'],
+        'approval' => $appr['approval'],
       ]);
-      audit('expense_add', 'expense', $id, ['amount' => $in['amount']]);
-      return ['ok' => true];
+      return ['ok' => true, 'pending' => $appr['approval'] === 'pending'];
     },
   ],
   'expenses.delete' => [
@@ -1188,6 +1893,16 @@ return [
       set_setting('credit_rate', (string) $rate);
       set_setting('min_deposit', (string) $dep);
       set_setting('hold_days', (string) $hold);
+      $pen = (float) ($in['loan_penalty_rate'] ?? 0);
+      if ($pen < 0 || $pen > 30) {
+        fail('Check the late penalty rate.');
+      }
+      $gr = (int) ($in['loan_grace_days'] ?? 0);
+      if ($gr < 0 || $gr > 90) {
+        fail('Check the grace days.');
+      }
+      set_setting('loan_penalty_rate', (string) $pen);
+      set_setting('loan_grace_days', (string) $gr);
       audit('settings_update');
       return ['ok' => true];
     },

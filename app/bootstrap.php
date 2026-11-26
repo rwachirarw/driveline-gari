@@ -17,6 +17,7 @@ require APP_DIR . '/lib/db.php';
 require APP_DIR . '/lib/auth.php';
 require APP_DIR . '/lib/photos.php';
 require APP_DIR . '/lib/gari.php';
+require APP_DIR . '/lib/sourcing.php';
 require APP_DIR . '/lib/migrate.php';
 if (!defined('NO_MIGRATE')) {
   try {

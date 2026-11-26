@@ -7,6 +7,7 @@ function navFor() {
   ).length;
   const n = [];
   if (isMgr()) n.push(['dashboard', 'Dashboard', IC.home]);
+  if (isOwner()) n.push(['approvals', 'Approvals', IC.check, S_.approvals || 0]);
   n.push(['stock', 'Cars / Inventory', IC.car]);
   if (isMgr())
     n.push(
@@ -18,8 +19,36 @@ function navFor() {
         stockCars().filter((c) => c.logbook_status === 'not_received').length,
       ]
     );
+  if (isMgr())
+    n.push(
+      [
+        'sourcing',
+        'Vehicle Sourcing',
+        IC.swap,
+        (S_.sourcings || []).filter((r) => r.status === 'rejected').length,
+      ],
+      ['sourcing-add', 'Add Sourced Vehicle', IC.plus, 0, 'sub'],
+      ['sourcing-records', 'Sourcing Records', IC.list, 0, 'sub']
+    );
+  n.push([
+    'enquiries',
+    'Enquiries',
+    IC.chat,
+    (S_.enquiries || []).filter(
+      (e) => !['won', 'lost'].includes(e.status) && e.follow_up && e.follow_up <= S_.today
+    ).length,
+  ]);
   n.push(['sales', 'Sales', IC.cash]);
+  n.push([
+    'commissions',
+    isMgr() ? 'Commissions' : 'My Commissions',
+    IC.tag,
+    isMgr() ? S_.sales.filter((s) => s.commission_status === 'payable').length : 0,
+  ]);
+  if (isMgr()) n.push(['stocktake', 'Stock Take', IC.clip]);
   n.push(['credit', 'Instalments', IC.wallet, arrears]);
+  if (isMgr())
+    n.push(['finance', 'Financiers', IC.office, S_.sales.filter((s) => s.finance_due > 0).length]);
   if (isMgr())
     n.push(['loans', 'Logbook Loans', IC.key, (S_.loans || []).filter((l) => l.overdue).length]);
   n.push(['logbooks', 'Logbook Transfers', IC.doc, lbPending]);
@@ -55,6 +84,12 @@ function alertsList() {
     lo = (S_.loans || []).filter((l) => l.overdue);
   const lbMissing = stockCars().filter((c) => c.logbook_status === 'not_received'),
     exp = S_.sales.filter((s) => s.reserved && s.hold_until && s.hold_until < S_.today);
+  if (isOwner() && S_.approvals)
+    a.push(['approvals', `${pl(S_.approvals, 'item')} waiting for your approval`]);
+  const fu = (S_.enquiries || []).filter(
+    (e) => !['won', 'lost'].includes(e.status) && e.follow_up && e.follow_up <= S_.today
+  );
+  if (fu.length) a.push(['enquiries', `${pl(fu.length, 'enquiry')} to follow up today`]);
   if (late.length) a.push(['credit', `${pl(late.length, 'buyer')} behind on instalments`]);
   if (lo.length) a.push(['loans', `${pl(lo.length, 'logbook loan')} past due`]);
   if (exp.length) a.push(['sales', `${pl(exp.length, 'reservation')} past the hold date`]);
@@ -78,13 +113,13 @@ function render() {
     cur = nav.find((n) => n[0] === view),
     al = alertsList();
   app.innerHTML = `<div class="shell">
-    <header class="hdr"><a href="#/${nav[0][0]}" class="hdr-brand">${brandHTML()}</a><span class="hdr-sep"></span>
+    <header class="hdr"><meta charset="utf-8"><a href="#/${nav[0][0]}" class="hdr-brand">${brandHTML()}</a><span class="hdr-sep"></span>
       <div class="hdr-title"><span class="hdr-ic">${(cur && cur[2]) || IC.car}</span><div><h1>${V.title}</h1><div class="sub">${V.sub || ''}</div></div></div>
       <div class="hdr-tools"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
           <div class="dd-menu" id="bellM" hidden>${al.length ? al.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('') : '<span class="muted">Nothing needs attention.</span>'}</div></div>
         <div class="dd"><button class="me" id="meB"><span class="avatar">${initials(App.me.name)}</span><span class="me-n">${esc(App.me.name.split(' ')[0])}</span> ▾</button>
           <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Sign out</a></div></div></div></header>
-    <aside class="side"><nav class="nav">${nav.map(([k, l, ic, cnt]) => `<a href="#/${k}" class="${k === view ? 'on' : ''}">${ic}<span>${l}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</a>`).join('')}</nav>${POWERED}</aside>
+    <aside class="side"><nav class="nav">${nav.map(([k, l, ic, cnt, sub]) => `<a href="#/${k}" class="${k === view ? 'on' : ''}${sub ? ' nav-sub' : ''}">${ic}<span>${l}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</a>`).join('')}</nav>${POWERED}</aside>
     <main class="main"><div class="content">${V.tools ? `<div class="toolbar">${V.tools}</div>` : ''}${V.html}</div></main></div>`;
   const dd = (b, m) => {
     $(b).onclick = (e) => {
@@ -135,6 +170,14 @@ function render() {
   );
   if (V.bind) V.bind();
 }
+/* The page sets <base href="../">, so a bare "#/view" link would resolve against the site root
+   and reload the app. Keep in-app links on this page by setting the hash ourselves. */
+document.addEventListener('click', (e) => {
+  const a = e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+  if (!a || e.defaultPrevented) return;
+  e.preventDefault();
+  if (location.hash !== a.getAttribute('href')) location.hash = a.getAttribute('href');
+});
 window.addEventListener('hashchange', () => {
   if (App.me) {
     render();

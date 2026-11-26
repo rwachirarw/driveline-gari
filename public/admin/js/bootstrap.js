@@ -18,4 +18,3 @@
   }
   render();
 })();
-('use strict');
