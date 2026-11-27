@@ -1,0 +1,8 @@
+---
+# cPanel Git Version Control: "Deploy HEAD Commit" copies the code into the test site.
+# Server-only files are never touched: app/config.php, app/storage/, app/seed/,
+# public/uploads/, and the server's own .htaccess / .user.ini. setup.php is not deployed.
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home3/njiasmar/driveline-gari-test/
+    - /usr/bin/rsync -rlt --exclude '.git' --exclude '.cpanel.yml' --exclude 'app/config.php' --exclude 'app/storage/' --exclude 'app/seed/' --exclude 'public/uploads/' --exclude 'public/setup.php' --exclude '.htaccess' --exclude '.user.ini' --exclude '.gitignore' --exclude '.prettier*' --exclude '*.md' ./app ./public ./sql $DEPLOYPATH
