@@ -27,8 +27,16 @@ function navFor() {
         'sub',
       ]
     );
+  if (isMgr())
+    n.push(
+      ['inventory', 'Inventory', IC.car, 0, 'group'],
+      ['inventory', 'Inventory Dashboard', IC.dash, 0, 'sub'],
+      ['inventory-records', 'Inventory Records', IC.list, 0, 'sub'],
+      ['inventory-inspect', 'Add Inspection', IC.clipCheck, 0, 'sub'],
+      ['inventory-status', 'Update Status', IC.refresh, 0, 'sub']
+    );
+  else n.push(['inventory-records', 'Inventory', IC.car]);
   n.push(
-    ['inventory', 'Inventory', IC.car],
     ['sales', 'Sales', IC.tag],
     ['customers', 'Customers', IC.people],
     ['payments', 'Payments', IC.wallet]
@@ -38,7 +46,6 @@ function navFor() {
 }
 /* Pages in the menu that are still to be built. */
 const SOON = {
-  inventory: 'Inventory',
   sales: 'Sales',
   customers: 'Customers',
   payments: 'Payments',

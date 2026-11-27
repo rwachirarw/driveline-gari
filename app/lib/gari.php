@@ -345,11 +345,12 @@ function app_state(array $u): array
     'SELECT * FROM cars WHERE deleted_at IS NULL ORDER BY COALESCE(in_date, DATE(created_at)) DESC, id DESC',
   );
   $photos = [];
-  foreach (rows('SELECT id, car_id, file, thumb FROM car_photos ORDER BY car_id, sort, id') as $p) {
+  foreach (rows('SELECT id, car_id, file, thumb, angle FROM car_photos ORDER BY car_id, sort, id') as $p) {
     $photos[(int) $p['car_id']][] = [
       'id' => (int) $p['id'],
       'url' => 'uploads/' . $p['file'],
       'thumb' => 'uploads/' . $p['thumb'],
+      'angle' => $p['angle'] ?? null,
     ];
   }
   $costs = [];
@@ -409,6 +410,9 @@ function app_state(array $u): array
       'ownership' => $c['ownership'] ?? 'yard',
       'location' => $c['location'] ?? 'yard',
       'photos' => $photos[$id] ?? [],
+      'status_note' => $c['status_note'] ?? null,
+      'status_date' => $c['status_date'] ?? null,
+      'condition' => $c['condition_grade'] ?? null,
     ];
     if ($mgr) {
       $o['buy'] = $c['buy_price'] === null ? null : (float) $c['buy_price'];
@@ -484,6 +488,42 @@ function app_state(array $u): array
     'pay_methods' => PAY_METHODS,
     'sees_costs' => $mgr,
   ];
+  // inventory: inspections and status changes (newest first)
+  $out['inspections'] = array_map(
+    fn($x) => [
+      'id' => (int) $x['id'],
+      'ref' => 'INS-' . str_pad((string) $x['id'], 5, '0', STR_PAD_LEFT),
+      'car_id' => (int) $x['car_id'],
+      'date' => $x['date'],
+      'inspector_id' => $x['inspector_id'] === null ? null : (int) $x['inspector_id'],
+      'inspector' => $x['inspector'],
+      'odometer' => $x['odometer'] === null ? null : (int) $x['odometer'],
+      'condition' => $x['condition_grade'],
+      'notes' => $x['notes'],
+      'checklist' => json_decode((string) $x['checklist'], true) ?: new stdClass(),
+      'result' => $x['result'],
+      'created_at' => $x['created_at'],
+    ],
+    rows(
+      'SELECT i.*, u.name AS inspector FROM inspections i LEFT JOIN users u ON u.id = i.inspector_id
+       WHERE i.deleted_at IS NULL ORDER BY i.date DESC, i.id DESC LIMIT 2000',
+    ),
+  );
+  $out['status_log'] = array_map(
+    fn($x) => [
+      'car_id' => (int) $x['car_id'],
+      'from' => $x['from_status'],
+      'to' => $x['to_status'],
+      'date' => $x['date'],
+      'remarks' => $x['remarks'],
+      'by' => $x['by_name'],
+      'at' => $x['created_at'],
+    ],
+    rows(
+      'SELECT l.*, u.name AS by_name FROM car_status_log l LEFT JOIN users u ON u.id = l.created_by
+       ORDER BY l.id DESC LIMIT 300',
+    ),
+  );
   if ($mgr) {
     $loans = rows(
       'SELECT * FROM loans WHERE approval <> "rejected" ORDER BY status = "active" DESC, COALESCE(date, DATE(created_at)) DESC, id DESC',

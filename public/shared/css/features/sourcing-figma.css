@@ -1244,3 +1244,40 @@
   border: 0;
   box-shadow: none;
 }
+.sradios {
+  display: flex;
+  gap: 10px;
+  height: 38px;
+  align-items: center;
+  border: 1px solid #cfd5dd;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: #fff;
+}
+.sradios label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sform .sradios input {
+  width: 16px !important;
+  height: 16px !important;
+  flex: none;
+  accent-color: var(--red);
+  margin: 0;
+}
+.sform .sf.bad .sradios {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+.sform .sf > .sradios {
+  align-items: center;
+  font-weight: 500;
+  gap: 18px;
+}
+.sform .sf > .sradios label {
+  font-weight: 500;
+}

@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 function column_exists(string $table, string $col): bool
 {
@@ -200,6 +200,31 @@ function migrate(): void
             token_hash CHAR(64) NOT NULL, ip VARCHAR(45) NULL, expires_at DATETIME NOT NULL, used_at DATETIME NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u_reset_token (token_hash), KEY k_reset_user (user_id))
             ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  }
+  if ($v < 8) {
+    // v8: Inventory module (Figma, Nov 2026): inspections, status changes with remarks,
+    // the Unavailable and Withdrawn statuses, and photos labelled by angle
+    db()->exec("ALTER TABLE cars MODIFY status ENUM('prep','available','reserved','sold','unavailable','withdrawn') NOT NULL DEFAULT 'available'");
+    foreach (
+      ['status_note' => 'VARCHAR(500) NULL', 'status_date' => 'DATE NULL', 'condition_grade' => 'VARCHAR(12) NULL']
+      as $c => $def
+    ) {
+      if (!column_exists('cars', $c)) {
+        db()->exec("ALTER TABLE cars ADD COLUMN $c $def");
+      }
+    }
+    if (!column_exists('car_photos', 'angle')) {
+      db()->exec('ALTER TABLE car_photos ADD COLUMN angle VARCHAR(12) NULL');
+    }
+    db()->exec("CREATE TABLE IF NOT EXISTS inspections (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, car_id INT UNSIGNED NOT NULL,
+          date DATE NOT NULL, inspector_id INT UNSIGNED NULL, odometer INT UNSIGNED NULL, condition_grade VARCHAR(12) NOT NULL,
+          notes VARCHAR(1000) NULL, checklist TEXT NULL, result ENUM('passed','attention') NOT NULL,
+          created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL,
+          KEY k_insp_car (car_id, date)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()->exec("CREATE TABLE IF NOT EXISTS car_status_log (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, car_id INT UNSIGNED NOT NULL,
+          from_status VARCHAR(20) NULL, to_status VARCHAR(20) NOT NULL, date DATE NOT NULL, remarks VARCHAR(500) NULL,
+          created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k_status_car (car_id))
+          ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);
 }

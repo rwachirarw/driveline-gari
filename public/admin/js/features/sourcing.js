@@ -108,7 +108,7 @@ const SRC_REQUIRED = {
   buyer_id_no: "buyer's national ID",
   buyer_phone: "buyer's phone number",
   agreed_price: 'agreed price',
-  deposit: 'deposit paid',
+  deposit: 'amount paid',
   arrangement: 'payment arrangement',
 };
 const SRC_OWNER_REQ = { owner_name: "owner's full name", owner_id_no: "owner's national ID" };
@@ -124,6 +124,8 @@ function srcFieldsHTML(f, edit) {
     `<label class="sf" data-k="${k}">${lab(k, label, req)}<input name="${k}" value="${esc(d[k] ?? '')}" placeholder="${esc(ph)}" ${extra}></label>`;
   const sel = (k, label, list, ph, req) =>
     `<label class="sf" data-k="${k}">${lab(k, label, req)}<select name="${k}">${opts(list, d[k] ? String(d[k]) : '', ph)}</select></label>`;
+  const radios = (k, label, list) =>
+    `<div class="sf" data-k="${k}">${lab(k, label)}<span class="sradios">${list.map(([v, l]) => `<label><input type="radio" name="${k}" value="${v}" ${d[k] === v ? 'checked' : ''}> ${l}</label>`).join('')}</span></div>`;
   const money = (k, label, extra = '', req) =>
     `<label class="sf" data-k="${k}">${lab(k, label, req)}<span class="kes"><b>KES</b><input name="${k}" inputmode="decimal" value="${d[k] != null && d[k] !== '' ? esc(K(d[k])) : ''}" placeholder="0.00" ${extra}></span></label>`;
   const sec = (id, ic, title, right = '') =>
@@ -147,8 +149,8 @@ function srcFieldsHTML(f, edit) {
       ${inp('chassis', 'Chassis Number', 'Enter chassis number', 'autocapitalize="characters"')}
       ${inp('engine_no', 'Engine No.', 'Enter engine number', 'autocapitalize="characters"')}
       ${inp('logbook_no', 'Log Book No.', 'Enter log book number', 'autocapitalize="characters"')}
-      ${sel('ownership', 'Ownership', [['yard', 'Yard-Owned'], ['third', 'Third-Party']], 'Select ownership')}
-      ${sel('location', 'Vehicle Location', [['yard', 'In Yard'], ['offsite', 'Offsite (with owner)']], 'Select location')}
+      ${radios('ownership', 'Ownership', [['yard', 'Yard Owned'], ['third', 'Third-Party']])}
+      ${radios('location', 'Vehicle Location', [['yard', 'In Yard'], ['offsite', 'Offsite']])}
       ${sel('year', 'Year of Manufacture', yrs, 'Select year', false)}
       <label class="sf" data-k="sourcing_date">${lab('sourcing_date', 'Sourcing Date')}<input type="date" name="sourcing_date" value="${esc(d.sourcing_date || S().today)}" max="${S().today}"></label>
     </div>
@@ -177,7 +179,7 @@ function srcFieldsHTML(f, edit) {
     ${sec('fs-terms', IC.doc, 'Terms and Documents')}
     <div class="sg">
       ${money('agreed_price', 'Agreed Price')}
-      ${money('deposit', 'Deposit Paid')}
+      ${money('deposit', 'Amount Paid')}
       <label class="sf"><span>Balance <small class="auto">Auto-calculated</small></span><span class="kes ro"><b>KES</b><input id="srcBal" value="${bal}" placeholder="0.00" readonly tabindex="-1"></span></label>
       ${money('commission', 'Commission', '', false)}
       <label class="sf w2" data-k="arrangement">${lab('arrangement', 'Payment Arrangement')}<input name="arrangement" maxlength="500" value="${esc(d.arrangement || '')}" placeholder="e.g. Balance within 30 days"></label>
@@ -337,7 +339,7 @@ function bindSrcFields(root, f, onErr) {
     });
     el.addEventListener('focus', () => (el.value = srcMoney(el.value)));
   });
-  $('[name="ownership"]', root).addEventListener('change', (e) => {
+  $$('[name="ownership"]', root).forEach((r) => r.addEventListener('change', (e) => {
     const on = e.target.value === 'third',
       g = $('#srcOwnerG', root);
     g.classList.toggle('off', !on);
@@ -345,7 +347,7 @@ function bindSrcFields(root, f, onErr) {
     $$('[data-k="owner_name"] > span, [data-k="owner_id_no"] > span', g).forEach((sp) => {
       sp.innerHTML = sp.textContent.replace(/\*$/, '') + (on ? srcReq : '');
     });
-  });
+  }));
   $$('input, select', root).forEach((el) =>
     el.addEventListener('input', () => el.closest('.sf')?.classList.remove('bad'))
   );
@@ -419,7 +421,7 @@ function srcReviewHTML(f) {
         IC.list,
         'Terms and Documents',
         'fs-terms',
-        `<div class="rterms"><div>${rows([['Agreed Price', srcKES(d.agreed_price)], ['Deposit', srcKES(d.deposit)], ['Balance', bal != null ? KES(bal) : ''], ['Commission', num(d.commission) ? KES(d.commission) : ''], ['Payment Arrangement', d.arrangement]])}</div>
+        `<div class="rterms"><div>${rows([['Agreed Price', srcKES(d.agreed_price)], ['Amount Paid', srcKES(d.deposit)], ['Balance', bal != null ? KES(bal) : ''], ['Commission', num(d.commission) ? KES(d.commission) : ''], ['Payment Arrangement', d.arrangement]])}</div>
         ${file ? `<div class="rfile2"><div class="rf-top"><i class="ftag">${srcFileKind(file.name)}</i><div><b>${esc(file.name)}</b><span>${srcFileKind(file.name)} • ${srcMB(file.size)}</span></div></div><div class="rf-acts"><a class="btn sm" href="${file.url}" target="_blank" rel="noopener">${IC.eye} View</a>${f.file ? '' : `<a class="btn sm" href="${file.url}&download=1">${IC.dl} Download</a>`}</div></div>` : '<div class="muted">No agreement uploaded yet.</div>'}</div>`
       )}
     </div></div>`;
@@ -900,7 +902,7 @@ function srcModal(r) {
   const bg = modal(
     `<span class="mh-ic">${IC.car}</span><span class="mh-t"><b>Sourcing Record Details</b><small><em>${esc(r.ref)}</em> · Created ${esc(srcWhen(r.created_at))}</small></span><span class="mh-p">${sourcingPill(r)}${srcOwnPill(r)}${srcLocPill(r)}</span>`,
     `${r.status === 'rejected' && r.reject_reason ? `<div class="hint warn">Not approved: ${esc(r.reject_reason)}</div>` : ''}
-    <div class="dstats">${stat('Agreed Price', srcKES(r.agreed_price))}${stat('Deposit Paid', srcKES(r.deposit), 'g')}${stat('Balance', srcKES(r.balance), 'r')}${stat('Sourcing Date', srcDate(r.sourcing_date))}</div>
+    <div class="dstats">${stat('Agreed Price', srcKES(r.agreed_price))}${stat('Amount Paid', srcKES(r.deposit), 'g')}${stat('Balance', srcKES(r.balance), 'r')}${stat('Sourcing Date', srcDate(r.sourcing_date))}</div>
     <div class="rgrid fg">
       ${box(IC.car, 'Vehicle Details', rows([['Registration Number', r.plate], ['Make', r.make], ['Model', r.model], r.year ? ['Year', r.year] : null, ['Chassis Number', r.chassis], ['Engine No.', r.engine_no], ['Log Book No.', r.logbook_no], ['Colour', r.color], ['Ownership', srcOwn(r)], ['Vehicle Location', srcLoc(r)], c ? ['Stock No.', c.stock_no] : null]))}
       <div class="rcol">

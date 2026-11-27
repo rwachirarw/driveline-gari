@@ -464,8 +464,8 @@ return [
       if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
         fail('Choose the logbook scan or photo.');
       }
-      if ($f['size'] > 5 * 1024 * 1024) {
-        fail('The file is over 5 MB.');
+      if ($f['size'] > 10 * 1024 * 1024) {
+        fail('The file is over 10 MB.');
       }
       $bin = file_get_contents($f['tmp_name']);
       $dir = logbook_dir();

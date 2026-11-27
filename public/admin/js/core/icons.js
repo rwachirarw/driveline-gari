@@ -2,6 +2,9 @@
 const svg = (p) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC = {
+  warn: svg('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>'),
+  camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  filter: svg('<path d="M3 5h18l-7 8v6l-4-2v-4z"/>'),
   chevD: svg('<path d="m6 9 6 6 6-6"/>'),
   chevR: svg('<path d="m9 6 6 6-6 6"/>'),
   chevL: svg('<path d="m15 6-6 6 6 6"/>'),
