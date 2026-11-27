@@ -18,12 +18,12 @@ function viewDashboard() {
     .slice(0, 8);
   const noPrice = stock.filter((c) => !c.ask).length,
     noPhoto = stock.filter((c) => !c.photos.length).length;
-  const apprN = isOwner() ? S_.approvals || 0 : 0;
+  const apprN = isOwner() ? (S_.sourcings || []).filter((r) => r.status === 'pending').length : 0;
   return {
     title: 'Dashboard',
     sub: `${esc(App.business)} · ${fmtD(S_.today)}`,
     tools: apprN
-      ? `<a class="btn red" href="#/approvals">${IC.check} ${pl(apprN, 'item')} waiting for your approval</a>`
+      ? `<a class="btn red" href="#/sourcing-records">${IC.check} ${pl(apprN, 'sourced vehicle')} waiting for your approval</a>`
       : '',
     html: `<div class="grid g4">
       ${kpi('Cars in the yard', `${stock.length} <small style="color:#BFD3F0">cars</small>`, `${KES(sum(stock.map((c) => c.ask)))} at asking prices`, true)}

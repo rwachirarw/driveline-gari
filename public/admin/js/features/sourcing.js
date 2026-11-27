@@ -575,7 +575,7 @@ function srcSuccess(r, d) {
         ? {
             label: `${IC.car} Go to Inventory`,
             cls: 'primary',
-            fn: async () => (location.hash = '#/stock'),
+            fn: async () => (location.hash = '#/inventory'),
           }
         : {
             label: `${IC.list} Back to Records`,
@@ -934,10 +934,42 @@ function srcModal(r) {
       c
         ? { label: `${IC.car} Open Vehicle`, fn: async () => setTimeout(() => carModal(c), 0) }
         : null,
+      /* The owner approves or turns down a record a manager saved (it then joins the inventory). */
+      isOwner() && r.status === 'pending'
+        ? {
+            label: `${IC.x} Not Approve`,
+            cls: 'danger',
+            fn: async () =>
+              setTimeout(
+                () =>
+                  confirmBox(
+                    'Not approve this record?',
+                    `<b>${esc(r.ref)}</b> · ${esc(srcVehicle(r))} ${esc(r.plate || '')}<br>It goes back to the manager to correct. Give the reason.`,
+                    'Not Approve',
+                    async (why) => {
+                      await API.post('approvals.decide', { type: 'sourcing', id: r.id, approve: false, reason: why });
+                      await refresh('Sent back to the manager');
+                    },
+                    true
+                  ),
+                0
+              ),
+          }
+        : null,
+      isOwner() && r.status === 'pending'
+        ? {
+            label: `${IC.check} Approve`,
+            cls: 'primary',
+            fn: async () => {
+              await API.post('approvals.decide', { type: 'sourcing', id: r.id, approve: true });
+              await refresh(`${r.ref} approved and added to the inventory`);
+            },
+          }
+        : null,
       { label: `${IC.print} Print Record`, fn: async () => (srcPrint(r), false) },
       {
         label: `${IC.edit} ${draft ? (r.status === 'rejected' ? 'Correct and Save Again' : 'Continue Draft') : 'Edit Record'}`,
-        cls: 'primary',
+        cls: isOwner() && r.status === 'pending' ? '' : 'primary',
         fn: async () => setTimeout(() => srcEdit(r), 0),
       },
     ].filter(Boolean),

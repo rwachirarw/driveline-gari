@@ -1,72 +1,56 @@
 /* ---------- navigation & layout ---------- */
 function navFor() {
-  const S_ = S(),
-    arrears = S_.sales.filter((s) => s.sched && s.sched.arrears > 0).length;
-  const lbPending = S_.sales.filter(
-    (s) => !s.reserved && s.logbook !== 'transferred' && s.logbook !== 'held' && !s.legacy
-  ).length;
-  /* Menu order from the Figma file: Dashboard, Vehicle Sourcing and Inventory (both open to show
-     their pages), Sales, then the yard's other pages, Reports and Settings. */
+  const S_ = S();
+  /* The side menu exactly as in the Figma file. Only Dashboard and Vehicle Sourcing have pages for
+     now; Inventory, Sales, Customers, Payments, Reports and Settings open to empty pages until
+     they are built. */
   const n = [];
   if (isMgr()) n.push(['dashboard', 'Dashboard', IC.home]);
-  if (isOwner()) n.push(['approvals', 'Approvals', IC.check, S_.approvals || 0]);
   if (isMgr())
     n.push(
-      ['sourcing', 'Vehicle Sourcing', IC.car, 0, 'group'],
+      [
+        'sourcing',
+        'Vehicle Sourcing',
+        IC.car,
+        isOwner() ? (S_.sourcings || []).filter((r) => r.status === 'pending').length : 0,
+        'group',
+      ],
       ['sourcing', 'Sourcing Dashboard', IC.dash, 0, 'sub'],
       ['sourcing-add', 'Add Sourced Vehicle', IC.plus, 0, 'sub'],
       [
         'sourcing-records',
         'Sourcing Records',
         IC.list,
-        (S_.sourcings || []).filter((r) => r.status === 'rejected').length,
+        (S_.sourcings || []).filter((r) =>
+          isOwner() ? r.status === 'pending' : r.status === 'rejected'
+        ).length,
         'sub',
       ]
     );
-  if (isMgr())
-    n.push(
-      ['stock', 'Inventory', IC.garage, 0, 'group'],
-      ['stock', 'Cars / Inventory', IC.car, 0, 'sub'],
-      ['create', 'Create Car', IC.plusSq, 0, 'sub'],
-      [
-        'logbookmgmt',
-        'Logbook Management',
-        IC.book,
-        stockCars().filter((c) => c.logbook_status === 'not_received').length,
-        'sub',
-      ],
-      ['stocktake', 'Stock Take', IC.clip, 0, 'sub']
-    );
-  else n.push(['stock', 'Inventory', IC.garage]);
-  n.push(['sales', 'Sales', IC.tag]);
-  n.push([
-    'enquiries',
-    'Enquiries',
-    IC.chat,
-    (S_.enquiries || []).filter(
-      (e) => !['won', 'lost'].includes(e.status) && e.follow_up && e.follow_up <= S_.today
-    ).length,
-  ]);
-  n.push([
-    'commissions',
-    isMgr() ? 'Commissions' : 'My Commissions',
-    IC.cash,
-    isMgr() ? S_.sales.filter((s) => s.commission_status === 'payable').length : 0,
-  ]);
-  n.push(['credit', 'Instalments', IC.wallet, arrears]);
-  if (isMgr())
-    n.push(['finance', 'Financiers', IC.office, S_.sales.filter((s) => s.finance_due > 0).length]);
-  if (isMgr())
-    n.push(['loans', 'Logbook Loans', IC.key, (S_.loans || []).filter((l) => l.overdue).length]);
-  n.push(['logbooks', 'Logbook Transfers', IC.doc, lbPending]);
-  if (isMgr()) n.push(['reports', 'Reports', IC.chart]);
-  if (isOwner())
-    n.push(
-      ['staff', 'Staff', IC.people],
-      ['settings', 'Settings', IC.cog],
-      ['activity', 'Activity', IC.list]
-    );
+  n.push(
+    ['inventory', 'Inventory', IC.car],
+    ['sales', 'Sales', IC.tag],
+    ['customers', 'Customers', IC.people],
+    ['payments', 'Payments', IC.wallet]
+  );
+  if (isMgr()) n.push(['reports', 'Reports', IC.chart], ['settings', 'Settings', IC.cog]);
   return n;
+}
+/* Pages in the menu that are still to be built. */
+const SOON = {
+  inventory: 'Inventory',
+  sales: 'Sales',
+  customers: 'Customers',
+  payments: 'Payments',
+  reports: 'Reports',
+  settings: 'Settings',
+};
+function viewSoon(view) {
+  return {
+    title: SOON[view],
+    sub: '',
+    html: '<div class="soon"></div>',
+  };
 }
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
@@ -85,23 +69,14 @@ function brandHTML() {
 }
 const POWERED = `<a class="powered" href="https://shilingilabs.co.ke" target="_blank" rel="noopener"><span>Powered &amp; Developed by</span><span class="sl"><img src="shared/assets/logo-icon.png" alt=""><span><b>SHILINGI<i>LABS</i></b><small>TECH SOLUTIONS</small></span></span></a>`;
 function alertsList() {
-  const S_ = S(),
-    a = [],
-    late = S_.sales.filter((s) => s.sched && s.sched.arrears > 0),
-    lo = (S_.loans || []).filter((l) => l.overdue);
-  const lbMissing = stockCars().filter((c) => c.logbook_status === 'not_received'),
-    exp = S_.sales.filter((s) => s.reserved && s.hold_until && s.hold_until < S_.today);
-  if (isOwner() && S_.approvals)
-    a.push(['approvals', `${pl(S_.approvals, 'item')} waiting for your approval`]);
-  const fu = (S_.enquiries || []).filter(
-    (e) => !['won', 'lost'].includes(e.status) && e.follow_up && e.follow_up <= S_.today
-  );
-  if (fu.length) a.push(['enquiries', `${pl(fu.length, 'enquiry')} to follow up today`]);
-  if (late.length) a.push(['credit', `${pl(late.length, 'buyer')} behind on instalments`]);
-  if (lo.length) a.push(['loans', `${pl(lo.length, 'logbook loan')} past due`]);
-  if (exp.length) a.push(['sales', `${pl(exp.length, 'reservation')} past the hold date`]);
-  if (isMgr() && lbMissing.length)
-    a.push(['logbookmgmt', `${pl(lbMissing.length, 'car')} in the yard without the logbook`]);
+  const list = S().sourcings || [],
+    a = [];
+  const pend = list.filter((r) => r.status === 'pending').length,
+    back = list.filter((r) => r.status === 'rejected').length;
+  if (isOwner() && pend)
+    a.push(['sourcing-records', `${pl(pend, 'sourced vehicle')} waiting for your approval`]);
+  if (isMgr() && back)
+    a.push(['sourcing-records', `${pl(back, 'sourcing record')} not approved, to correct`]);
   return a;
 }
 /** The menu group a view belongs to: [first view of the group, group label], or null. */
@@ -152,7 +127,7 @@ function render() {
     return;
   }
   const view = currentView(),
-    V = VIEWS[view](),
+    V = SOON[view] ? viewSoon(view) : VIEWS[view](),
     nav = navFor(),
     cur = nav.find((n) => n[0] === view),
     al = alertsList();

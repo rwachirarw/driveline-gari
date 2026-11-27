@@ -479,3 +479,7 @@
   min-width: 18px;
   padding: 0 5px;
 }
+/* pages still to be built open to an empty sheet */
+.soon {
+  min-height: 55vh;
+}
