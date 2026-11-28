@@ -15,10 +15,10 @@ return [
   // "Sending access" and verify the sender's domain in Resend first.
   'resend' => [
     'api_key' => 're_CHANGE-ME',
-    'from' => 'Driveline Motors <no-reply@example.co.ke>',
+    'from' => 'Driveline Motors <no-reply@updates.shilingilabs.co.ke>',
   ],
   // Fallback if Resend is not set: an SMTP mailbox (port 465 SSL or 587 STARTTLS).
-  // 'smtp' => ['host' => 'mail.example.co.ke', 'port' => 465, 'user' => 'no-reply@example.co.ke', 'pass' => 'CHANGE-ME'],
+  // 'smtp' => ['host' => 'mail.example.co.ke', 'port' => 465, 'user' => 'no-reply@updates.shilingilabs.co.ke', 'pass' => 'CHANGE-ME'],
   'timezone' => 'Africa/Nairobi',
   'debug' => false,
 ];
