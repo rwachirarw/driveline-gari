@@ -494,7 +494,18 @@ return [
       if ($c['logbook_file'] && is_file("$dir/" . basename($c['logbook_file']))) {
         @unlink("$dir/" . basename($c['logbook_file']));
       }
-      update('cars', ['logbook_file' => $name], 'id = ?', [$c['id']]);
+      update(
+        'cars',
+        [
+          'logbook_file' => $name,
+          'logbook_file_name' => mb_substr(basename((string) ($f['name'] ?? 'logbook')), 0, 160),
+          'logbook_file_size' => (int) filesize("$dir/$name"),
+          'logbook_uploaded_at' => date('Y-m-d H:i:s'),
+          'logbook_uploaded_by' => $u['id'] ?? null,
+        ],
+        'id = ?',
+        [$c['id']],
+      );
       audit('logbook_scan', 'car', (int) $c['id']);
       return ['ok' => true];
     },

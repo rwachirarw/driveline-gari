@@ -161,6 +161,8 @@ const VIEWS = {
   'inventory-records': viewInventoryRecords,
   'inventory-inspect': viewInventoryInspect,
   'inventory-status': viewInventoryStatus,
+  'inventory-vehicle': viewInventoryVehicle,
+  'inventory-inspection': viewInventoryInspection,
   enquiries: viewEnquiries,
   finance: viewFinance,
   approvals: viewApprovals,

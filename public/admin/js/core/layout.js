@@ -59,9 +59,12 @@ function viewSoon(view) {
     html: '<div class="soon"></div>',
   };
 }
+/* pages that are not in the menu: each opens under a menu item, which stays highlighted */
+const SUBPAGES = { 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
   const nav = navFor().map((n) => n[0]);
+  if (SUBPAGES[v] && nav.includes(SUBPAGES[v])) return v;
   return nav.includes(v) ? v : nav[0];
 }
 /* the client's word mark: first word white, the rest red, the town underneath */
@@ -136,19 +139,20 @@ function render() {
   const view = currentView(),
     V = SOON[view] ? viewSoon(view) : VIEWS[view](),
     nav = navFor(),
-    cur = nav.find((n) => n[0] === view),
+    navKey = SUBPAGES[view] || view,
+    cur = nav.find((n) => n[0] === navKey),
     al = alertsList();
-  const grp = navGroupOf(nav, view),
+  const grp = navGroupOf(nav, navKey),
     roleName = { owner: 'Owner', manager: 'Yard Manager', sales: 'Sales' }[App.me.role] || '';
   app.innerHTML = `<div class="shell">
-    <aside class="side"><a href="#/${nav[0][0]}" class="side-brand">${brandHTML()}</a><nav class="nav">${navHTML(nav, view)}</nav>${POWERED}</aside>
+    <aside class="side"><a href="#/${nav[0][0]}" class="side-brand">${brandHTML()}</a><nav class="nav">${navHTML(nav, navKey)}</nav>${POWERED}</aside>
     <main class="main">
       <header class="topbar"><div class="userbox"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
           <div class="dd-menu" id="bellM" hidden>${al.length ? al.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('') : '<span class="muted">Nothing needs attention.</span>'}</div></div>
         <div class="dd"><button class="me" id="meB"><span class="avatar">${initials(App.me.name)}</span><span class="me-n"><b>${esc(App.me.name.split(' ')[0])}</b><small>${roleName}</small></span>${IC.chevD}</button>
           <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Sign out</a></div></div></div></header>
       <div class="page">
-        <nav class="crumbs" aria-label="Breadcrumb"><a href="#/${nav[0][0]}">${IC.home}Home</a>${grp ? `<span>›</span><a href="#/${grp[0]}">${esc(grp[1])}</a>` : ''}<span>›</span><b>${V.crumb || V.title}</b></nav>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="#/${nav[0][0]}">${IC.home}Home</a>${grp ? `<span>›</span><a href="#/${grp[0]}">${esc(grp[1])}</a>` : ''}${(V.crumbs || []).map(([k, l]) => `<span>›</span><a href="#/${k}">${esc(l)}</a>`).join('')}<span>›</span><b>${V.crumb || V.title}</b></nav>
         <div class="page-h"><span class="page-ic">${V.icon || (cur && cur[2]) || IC.car}</span><div class="page-t"><h1>${V.title}${V.badge || ''}</h1><p>${V.sub || ''}</p></div>${V.head ? `<div class="page-tools">${V.head}</div>` : ''}</div>
         <div class="content">${V.tools ? `<div class="toolbar">${V.tools}</div>` : ''}${V.html}</div>
       </div>

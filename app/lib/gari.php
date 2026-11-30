@@ -338,11 +338,42 @@ function cast_sale(array $s): array
 }
 
 /** Everything the app shows, in one go. A yard has a few hundred cars at most. */
+/** Reservations end on their Reserved Until date: an unsold car still Reserved after that day goes
+    back to Available, with a line in its status history. Runs whenever the app loads its data. */
+function expire_reservations(): void
+{
+  $due = rows(
+    "SELECT id, reserved_for, reserved_until FROM cars WHERE status = 'reserved' AND reserved_until IS NOT NULL
+     AND reserved_until < ? AND deleted_at IS NULL",
+    [today()],
+  );
+  foreach ($due as $c) {
+    tx(function () use ($c) {
+      update(
+        'cars',
+        ['status' => 'available', 'status_date' => today(), 'status_note' => null, 'reserved_for' => null, 'reserved_until' => null],
+        'id = ? AND status = ?',
+        [$c['id'], 'reserved'],
+      );
+      insert('car_status_log', [
+        'car_id' => $c['id'],
+        'from_status' => 'reserved',
+        'to_status' => 'available',
+        'date' => today(),
+        'remarks' => 'Reservation for ' . $c['reserved_for'] . ' ended on ' . date('j M Y', strtotime($c['reserved_until'])),
+        'created_by' => null,
+      ]);
+    });
+  }
+}
+
 function app_state(array $u): array
 {
+  expire_reservations();
   $mgr = sees_costs($u);
   $cars = rows(
-    'SELECT * FROM cars WHERE deleted_at IS NULL ORDER BY COALESCE(in_date, DATE(created_at)) DESC, id DESC',
+    'SELECT c.*, lu.name AS logbook_by_name FROM cars c LEFT JOIN users lu ON lu.id = c.logbook_uploaded_by
+     WHERE c.deleted_at IS NULL ORDER BY COALESCE(c.in_date, DATE(c.created_at)) DESC, c.id DESC',
   );
   $photos = [];
   foreach (rows('SELECT id, car_id, file, thumb, angle FROM car_photos ORDER BY car_id, sort, id') as $p) {
@@ -413,6 +444,9 @@ function app_state(array $u): array
       'status_note' => $c['status_note'] ?? null,
       'status_date' => $c['status_date'] ?? null,
       'condition' => $c['condition_grade'] ?? null,
+      'reserved_for' => $c['reserved_for'] ?? null,
+      'reserved_until' => $c['reserved_until'] ?? null,
+      'updated_at' => $c['updated_at'] ?? null,
     ];
     if ($mgr) {
       $o['buy'] = $c['buy_price'] === null ? null : (float) $c['buy_price'];
@@ -426,6 +460,15 @@ function app_state(array $u): array
       $o['logbook_office'] = $c['logbook_office'] ?? null;
       $o['logbook_remarks'] = $c['logbook_remarks'] ?? null;
       $o['logbook_file'] = !empty($c['logbook_file']);
+      $o['logbook_doc'] = empty($c['logbook_file'])
+        ? null
+        : [
+          'name' => $c['logbook_file_name'] ?? null,
+          'size' => isset($c['logbook_file_size']) ? (int) $c['logbook_file_size'] : null,
+          'at' => $c['logbook_uploaded_at'] ?? null,
+          'by' => $c['logbook_by_name'] ?? null,
+          'pdf' => str_ends_with((string) $c['logbook_file'], '.pdf'),
+        ];
       $o['seller_name'] = $c['seller_name'] ?? null;
       $o['seller_phone'] = $c['seller_phone'] ?? null;
       $o['agreement_file'] = !empty($c['agreement_file']);
@@ -502,10 +545,15 @@ function app_state(array $u): array
       'notes' => $x['notes'],
       'checklist' => json_decode((string) $x['checklist'], true) ?: new stdClass(),
       'result' => $x['result'],
+      'fuel_level' => $x['fuel_level'] ?? null,
       'created_at' => $x['created_at'],
+      'created_by' => $x['created_name'] ?? null,
+      'updated_at' => $x['updated_at'] ?? null,
+      'updated_by' => $x['updated_name'] ?? null,
     ],
     rows(
-      'SELECT i.*, u.name AS inspector FROM inspections i LEFT JOIN users u ON u.id = i.inspector_id
+      'SELECT i.*, u.name AS inspector, cu.name AS created_name, uu.name AS updated_name FROM inspections i
+       LEFT JOIN users u ON u.id = i.inspector_id LEFT JOIN users cu ON cu.id = i.created_by LEFT JOIN users uu ON uu.id = i.updated_by
        WHERE i.deleted_at IS NULL ORDER BY i.date DESC, i.id DESC LIMIT 2000',
     ),
   );

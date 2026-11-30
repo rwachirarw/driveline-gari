@@ -4,6 +4,9 @@ declare(strict_types=1);
 /* Inventory routes (Figma "Inventory", Nov 2026): inspections, vehicle photos by angle and status
    changes. Same shape as routes.php: 'name' => [HTTP method, handler].
 
+   Reserved cars carry who they are held for and until when; when that date passes they go back
+   to Available (expire_reservations in gari.php).
+
    Car statuses: prep (shown as Pending Inspection), available, reserved, sold, unavailable,
    withdrawn. Sold is set by the Sales module only. A car becomes Available only after an
    inspection that passed. */
@@ -17,6 +20,8 @@ const INSPECTION_ITEMS = [
   'radio' => ['Radio', ['normal', 'screen', 'screen_normal', 'double_screen', 'system']],
   'logbook' => ['Logbook', ['with_us', 'not_received']],
 ];
+const FUEL_LEVELS = ['empty', 'quarter', 'half', 'three_q', 'full'];
+const RESERVE_MAX_DAYS = 90;
 const PHOTO_ANGLES = ['front', 'back', 'left', 'right', 'interior', 'engine'];
 const CAR_STATUS_SET = ['available', 'reserved', 'unavailable', 'withdrawn'];
 
@@ -57,6 +62,74 @@ function log_car_status(int $carId, ?string $from, string $to, string $date, ?st
   ]);
 }
 
+/** Reads and checks an inspection form (used when adding and when editing). */
+function inspection_input(array $in, array $c): array
+{
+  $date = date_in($in, 'date');
+  if ($date > today()) {
+    fail('The inspection date cannot be in the future.');
+  }
+  $inspector = int_in($in, 'inspector_id');
+  if (!row('SELECT id FROM users WHERE id = ? AND active = 1', [$inspector])) {
+    fail('Choose the inspector.');
+  }
+  $odo = preg_replace('/[^\d]/', '', (string) ($in['odometer'] ?? ''));
+  if ($odo === '') {
+    fail('Enter the odometer reading.');
+  }
+  $odo = (int) $odo;
+  if ($odo > 2000000) {
+    fail('Check the odometer reading.');
+  }
+  $cond = (string) ($in['condition'] ?? '');
+  if (!isset(INSPECTION_CONDITIONS[$cond])) {
+    fail('Choose the overall vehicle condition.');
+  }
+  $raw = is_array($in['checklist'] ?? null) ? $in['checklist'] : [];
+  $check = [];
+  foreach (INSPECTION_ITEMS as $k => [$label, $opts]) {
+    $v = (string) ($raw[$k] ?? '');
+    if (!in_array($v, $opts, true)) {
+      fail("Choose the condition of: $label.");
+    }
+    $check[$k] = $v;
+  }
+  if ($check['logbook'] === 'with_us' && empty($c['logbook_file'])) {
+    fail('Attach a copy of the logbook. It is required when the logbook is marked "With Us".');
+  }
+  $notes = str_in($in, 'notes', 1000);
+  $fuel = (string) ($in['fuel_level'] ?? '');
+  if ($fuel !== '' && !in_array($fuel, FUEL_LEVELS, true)) {
+    fail('Choose the fuel level.');
+  }
+  return [
+    'date' => $date,
+    'inspector_id' => $inspector,
+    'odometer' => $odo,
+    'condition_grade' => $cond,
+    'notes' => $notes,
+    'fuel_level' => $fuel ?: null,
+    'check' => $check,
+    'result' => inspection_result($cond, $check),
+  ];
+}
+/** The car keeps a copy of its latest inspection's readings, so lists need no extra lookups. */
+function inspection_to_car(array $c, array $v): void
+{
+  update(
+    'cars',
+    [
+      'mileage' => $v['odometer'],
+      'condition_grade' => $v['condition_grade'],
+      'logbook_status' => $v['check']['logbook'],
+      'inspection' => json_encode($v['check']),
+      'updated_at' => date('Y-m-d H:i:s'),
+    ],
+    'id = ?',
+    [$c['id']],
+  );
+}
+
 return [
   /* Save an inspection. The car's odometer, condition and logbook status follow it. */
   'inspections.save' => [
@@ -67,66 +140,70 @@ return [
       if ($c['status'] === 'sold') {
         fail('This vehicle has been sold. Sold vehicles are not inspected.');
       }
-      $date = date_in($in, 'date');
-      if ($date > today()) {
-        fail('The inspection date cannot be in the future.');
-      }
-      $inspector = int_in($in, 'inspector_id');
-      if (!row('SELECT id FROM users WHERE id = ? AND active = 1', [$inspector])) {
-        fail('Choose the inspector.');
-      }
-      $odo = preg_replace('/[^\d]/', '', (string) ($in['odometer'] ?? ''));
-      if ($odo === '') {
-        fail('Enter the odometer reading.');
-      }
-      $odo = (int) $odo;
-      if ($odo > 2000000) {
-        fail('Check the odometer reading.');
-      }
-      $cond = (string) ($in['condition'] ?? '');
-      if (!isset(INSPECTION_CONDITIONS[$cond])) {
-        fail('Choose the overall vehicle condition.');
-      }
-      $raw = is_array($in['checklist'] ?? null) ? $in['checklist'] : [];
-      $check = [];
-      foreach (INSPECTION_ITEMS as $k => [$label, $opts]) {
-        $v = (string) ($raw[$k] ?? '');
-        if (!in_array($v, $opts, true)) {
-          fail("Choose the condition of: $label.");
-        }
-        $check[$k] = $v;
-      }
-      if ($check['logbook'] === 'with_us' && empty($c['logbook_file'])) {
-        fail('Attach a copy of the logbook. It is required when the logbook is marked "With Us".');
-      }
-      $notes = str_in($in, 'notes', 1000);
-      $result = inspection_result($cond, $check);
-      return tx(function () use ($u, $c, $date, $inspector, $odo, $cond, $check, $notes, $result) {
+      $v = inspection_input($in, $c);
+      return tx(function () use ($u, $c, $v) {
         $id = insert('inspections', [
           'car_id' => $c['id'],
-          'date' => $date,
-          'inspector_id' => $inspector,
-          'odometer' => $odo,
-          'condition_grade' => $cond,
-          'notes' => $notes,
-          'checklist' => json_encode($check),
-          'result' => $result,
+          'date' => $v['date'],
+          'inspector_id' => $v['inspector_id'],
+          'odometer' => $v['odometer'],
+          'condition_grade' => $v['condition_grade'],
+          'fuel_level' => $v['fuel_level'],
+          'notes' => $v['notes'],
+          'checklist' => json_encode($v['check']),
+          'result' => $v['result'],
           'created_by' => $u['id'],
         ]);
+        inspection_to_car($c, $v);
+        audit('inspection', 'car', (int) $c['id'], ['ref' => inspection_ref($id), 'result' => $v['result']]);
+        return ['ok' => true, 'id' => $id, 'ref' => inspection_ref($id), 'result' => $v['result']];
+      });
+    },
+  ],
+
+  /* Correct a saved inspection (Edit Inspection). If it is the car's latest, the car follows it. */
+  'inspections.update' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $x = row('SELECT * FROM inspections WHERE id = ? AND deleted_at IS NULL', [int_in($in, 'id')]);
+      if (!$x) {
+        fail('That inspection was not found.', 404);
+      }
+      $c = car_or_fail((int) $x['car_id']);
+      if ($c['status'] === 'sold') {
+        fail('This vehicle has been sold. Its inspections can no longer be changed.');
+      }
+      $v = inspection_input($in, $c);
+      return tx(function () use ($u, $c, $x, $v) {
         update(
-          'cars',
+          'inspections',
           [
-            'mileage' => $odo,
-            'condition_grade' => $cond,
-            'logbook_status' => $check['logbook'],
-            'inspection' => json_encode($check),
+            'date' => $v['date'],
+            'inspector_id' => $v['inspector_id'],
+            'odometer' => $v['odometer'],
+            'condition_grade' => $v['condition_grade'],
+            'fuel_level' => $v['fuel_level'],
+            'notes' => $v['notes'],
+            'checklist' => json_encode($v['check']),
+            'result' => $v['result'],
+            'updated_by' => $u['id'],
             'updated_at' => date('Y-m-d H:i:s'),
           ],
           'id = ?',
-          [$c['id']],
+          [$x['id']],
         );
-        audit('inspection', 'car', (int) $c['id'], ['ref' => inspection_ref($id), 'result' => $result]);
-        return ['ok' => true, 'id' => $id, 'ref' => inspection_ref($id), 'result' => $result];
+        $last = latest_inspection((int) $c['id']);
+        if ($last && (int) $last['id'] === (int) $x['id']) {
+          inspection_to_car($c, $v);
+          // a car made Available on the strength of this inspection goes back to inspection
+          if ($v['result'] !== 'passed' && $c['status'] === 'available') {
+            update('cars', ['status' => 'prep', 'status_date' => today(), 'status_note' => 'Inspection corrected: problems found'], 'id = ?', [$c['id']]);
+            log_car_status((int) $c['id'], 'available', 'prep', today(), 'Inspection ' . inspection_ref((int) $x['id']) . ' corrected: problems found', (int) $u['id']);
+          }
+        }
+        audit('inspection_edit', 'car', (int) $c['id'], ['ref' => inspection_ref((int) $x['id']), 'result' => $v['result']]);
+        return ['ok' => true, 'id' => (int) $x['id'], 'ref' => inspection_ref((int) $x['id']), 'result' => $v['result']];
       });
     },
   ],
@@ -196,17 +273,37 @@ return [
       if ($to === 'withdrawn' && ($c['ownership'] ?? 'yard') === 'yard') {
         fail('Only a third-party owner can withdraw a vehicle. This one is yard-owned.');
       }
-      if ($to === 'reserved' && !$remarks) {
-        fail('Add a remark saying who the vehicle is reserved for.');
+      $for = null;
+      $until = null;
+      if ($to === 'reserved') {
+        $for = str_in($in, 'reserved_for', 120);
+        if (!$for) {
+          fail('Enter who the vehicle is reserved for.');
+        }
+        $until = date_in($in, 'reserved_until');
+        if ($until < $date || $until < today()) {
+          fail('The Reserved Until date must be today or later.');
+        }
+        if ($until > date('Y-m-d', strtotime(today() . ' +' . RESERVE_MAX_DAYS . ' days'))) {
+          fail('A reservation can last up to ' . RESERVE_MAX_DAYS . ' days.');
+        }
       }
-      tx(function () use ($u, $c, $to, $date, $remarks) {
+      tx(function () use ($u, $c, $to, $date, $remarks, $for, $until) {
         update(
           'cars',
-          ['status' => $to, 'status_date' => $date, 'status_note' => $remarks, 'updated_at' => date('Y-m-d H:i:s')],
+          [
+            'status' => $to,
+            'status_date' => $date,
+            'status_note' => $remarks,
+            'reserved_for' => $for,
+            'reserved_until' => $until,
+            'updated_at' => date('Y-m-d H:i:s'),
+          ],
           'id = ?',
           [$c['id']],
         );
-        log_car_status((int) $c['id'], $c['status'], $to, $date, $remarks, (int) $u['id']);
+        $log = $to === 'reserved' ? mb_substr(trim("For $for until " . date('j M Y', strtotime($until)) . '. ' . ($remarks ?? '')), 0, 500) : $remarks;
+        log_car_status((int) $c['id'], $c['status'], $to, $date, $log, (int) $u['id']);
         audit('car_status', 'car', (int) $c['id'], ['from' => $c['status'], 'to' => $to]);
       });
       return ['ok' => true];

@@ -1,8 +1,8 @@
 'use strict';
 
 /* ================= INVENTORY (Figma "Inventory", Nov 2026) =================
-   Inventory Dashboard, Inventory Records, Add Inspection and Update Status, plus the vehicle and
-   inspection windows. Cars come into stock from approved sourcing records as Pending Inspection;
+   Inventory Dashboard, Inventory Records, Add Inspection and Update Status, plus the Vehicle
+   Details and Inspection Details pages. Cars come into stock from approved sourcing records as Pending Inspection;
    an inspection that passes lets the car be made Available. */
 
 const INV_STAGE = {
@@ -351,12 +351,16 @@ function invBindActions() {
         invView(car(b.dataset.view));
       })
   );
-  $$('[data-insp]').forEach((b) => (b.onclick = () => invGo('inventory-inspect', +b.dataset.insp)));
-  $$('[data-stat]').forEach((b) => (b.onclick = () => invGo('inventory-status', +b.dataset.stat)));
+  const from = currentView() === 'inventory-records' ? 'records' : null;
+  $$('[data-insp]').forEach((b) => (b.onclick = (e) => (e.preventDefault(), invGo('inventory-inspect', +b.dataset.insp, from))));
+  $$('[data-stat]').forEach((b) => (b.onclick = (e) => (e.preventDefault(), invGo('inventory-status', +b.dataset.stat, from))));
 }
-function invGo(view, carId) {
+function invGo(view, carId, from) {
   ui.invCar = carId || null;
+  ui.invFrom = from || null;
   ui.invForm = null;
+  ui.invNew = '';
+  ui.invKeep = null;
   if (location.hash === '#/' + view) render();
   else location.hash = '#/' + view;
 }
@@ -374,17 +378,85 @@ function invExport(list) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+/* ---------- shared bits for inspections (Figma update, 30 Nov 2026) ---------- */
+const INV_FUEL = [
+  ['empty', 'Empty'],
+  ['quarter', '1/4 Tank'],
+  ['half', '1/2 Tank'],
+  ['three_q', '3/4 Tank'],
+  ['full', 'Full'],
+];
+const invFuel = (k) => (INV_FUEL.find((x) => x[0] === k) || [])[1] || '—';
+/* colour of an answer: green = fine, amber = fair, red = missing or faulty, blue = information only */
+const INV_TONE = {
+  available: 'ok', good: 'ok', excellent: 'ok', with_us: 'ok', fair: 'mid', poor: 'no', not_available: 'no', faulty: 'no',
+  normal: 'info', screen: 'info', screen_normal: 'info', double_screen: 'info', system: 'info', not_received: 'gray',
+};
+const invTone = (v) => INV_TONE[v] || '';
+const invOpt = (k, v) => {
+  const it = INV_ITEMS.find((x) => x[0] === k),
+    o = it && it[3].find((x) => x[0] === v);
+  return o ? o[1] : '—';
+};
+const invChip = (k, v) => `<span class="ichip ${invTone(v)}">${esc(invOpt(k, v))}</span>`;
+const invCondDot = (v) => (v ? `<span class="icond ${invTone(v)}"><i></i>${INV_COND[v] || v}</span>` : '—');
+/** What an inspection found wrong, in the words shown on the success window and records. */
+function invIssues(cond, ch) {
+  const out = [];
+  if (cond === 'fair' || cond === 'poor') out.push(`Condition ${INV_COND[cond].toLowerCase()}`);
+  if (ch.wheel === 'not_available') out.push('Wheel check failed');
+  if (ch.spanner === 'not_available') out.push('No wheel spanner');
+  if (ch.spare === 'not_available') out.push('No spare wheel');
+  if (ch.battery === 'faulty') out.push('Battery faulty');
+  else if (ch.battery === 'fair') out.push('Battery fair');
+  return out;
+}
+const invClock = (dt) => {
+  const d = new Date(String(dt).replace(' ', 'T'));
+  return isNaN(d) ? '' : d.toLocaleTimeString('en-KE', { hour: 'numeric', minute: '2-digit' });
+};
+const invWhen = (dt) => (dt ? `${srcDate(String(dt).slice(0, 10))}${String(dt).length > 10 ? ', ' + invClock(dt) : ''}` : '—');
+const invSize = (b) => (b == null ? '' : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const invIns = (id) => (S().inspections || []).find((x) => x.id === +id) || null;
+const invPhotoCount = (c) => INV_ANGLES.filter(([k]) => invPhoto(c, k)).length;
+
+/* inspection drafts are kept in this browser, per vehicle, until saved (photos and files are not) */
+const invDraftKey = (id) => `dl.inspDraft.${id}`;
+function invDraftGet(id) {
+  try {
+    return JSON.parse(localStorage.getItem(invDraftKey(id)) || 'null');
+  } catch (e) {
+    return null;
+  }
+}
+function invDraftPut(f) {
+  if (!f.car || f.edit) return;
+  f.saved = new Date().toISOString();
+  try {
+    localStorage.setItem(invDraftKey(f.car), JSON.stringify({ d: f.d, at: f.saved }));
+  } catch (e) {}
+}
+function invDraftDrop(id) {
+  try {
+    localStorage.removeItem(invDraftKey(id));
+  } catch (e) {}
+}
+
 /* ---------- the vehicle picker shared by Add Inspection and Update Status ---------- */
 function invPicker(c, opts) {
   const list = invCars().filter(opts.filter),
     photo = c && invPhoto(c, 'front');
-  return `<div class="ipick ${c ? 'has' : 'none'}">
+  return `<div class="ipick ${c ? 'has' : 'none'}${opts.err ? ' bad' : ''}">
     <div class="ipick-v">${photo ? `<img src="${photo.thumb}" alt="">` : `<span class="ph">${IC.car}<small>${c ? 'Vehicle photo' : 'No vehicle<br>selected'}</small></span>`}
-      ${c && opts.big ? `<div class="ipick-n"><b>${esc(c.plate || '—')}</b><span>${esc(invName(c))}</span><small>Year: ${c.year || '—'}</small><a href="#" id="invChange">Change vehicle</a></div>` : `<label class="ipick-s"><span>Vehicle <i class="req">*</i></span><span class="qbox">${IC.search}<input id="invPick" list="invPickL" placeholder="Search reg. no. or select…" value="${c ? esc(`${c.plate || ''} · ${invName(c)}`) : ''}" autocomplete="off"></span><datalist id="invPickL">${list.map((x) => `<option value="${esc(`${x.plate || ''} · ${invName(x)}`)}" label="${esc(`${x.stock_no || ''} · ${INV_STAGE[invStage(x)][0]}`)}">`).join('')}</datalist>${opts.hint ? `<small class="ipick-h">${opts.hint}</small>` : ''}</label>`}
+      ${
+        c
+          ? `<div class="ipick-n"><b>${esc(c.plate || '—')}</b><span>${esc(invName(c))}</span><small>Year: ${c.year || '—'}</small>${opts.badge ? `<em class="ipick-b">${opts.badge}</em>` : opts.fixed ? '' : '<a href="#" id="invChange">Change vehicle</a>'}</div>`
+          : `<label class="ipick-s"><span>Vehicle <i class="req">*</i></span><span class="qbox">${IC.search}<input id="invPick" list="invPickL" placeholder="Search reg. no. or select…" value="" autocomplete="off"></span><datalist id="invPickL">${list.map((x) => `<option value="${esc(`${x.plate || ''} · ${invName(x)}`)}" label="${esc(`${x.stock_no || ''} · ${INV_STAGE[invStage(x)][0]}`)}">`).join('')}</datalist><span class="ipick-row">${opts.err ? `<small class="ferr">${IC.info} ${opts.err}</small>` : '<span></span>'}${opts.hint ? `<small class="ipick-h">${opts.hint}</small>` : ''}</span></label>`
+      }
     </div>
     <div class="ipick-i"><div>${IC.tag}<span>Sourcing Reference:</span>${c && invSrc(c) ? `<b class="ref">${esc(invSrc(c).ref)}</b>` : '<b class="nil">—</b>'}</div>
       <div>${IC.people}<span>Ownership:</span>${c ? `<b class="tag">${invOwn(c)}</b>` : '<b class="nil">—</b>'}</div>
-      <div>${IC.pin}<span>Location:</span>${c ? `<b class="tag">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</b>` : '<b class="nil">—</b>'}</div></div>
+      <div>${IC.pin}<span>Location:</span>${c ? `<b class="tag ${c.location === 'offsite' ? 'off' : ''}">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</b>` : '<b class="nil">—</b>'}</div></div>
     <div class="ipick-s2">${opts.status}</div></div>`;
 }
 function invBindPicker(filter, onPick) {
@@ -403,11 +475,45 @@ function invBindPicker(filter, onPick) {
       onPick(null);
     };
 }
+const invHeadNote = (txt) => `<span class="ihnote">${txt}</span>`;
 
-/* ---------- Add Inspection ---------- */
+/* ---------- Add Inspection (also Edit Inspection) ---------- */
+const INV_ERR = {
+  car: 'Select a vehicle to inspect',
+  date: 'Choose the inspection date',
+  inspector_id: 'Select an inspector',
+  odometer: 'Enter the odometer reading',
+  condition: 'Select the overall condition',
+  logbook: 'Attach the logbook copy, or mark it “Not yet Received”',
+};
+function invNewForm(c) {
+  const f = { car: c ? c.id : null, d: { date: S().today, checklist: {} }, photos: {}, logbook: null, bad: {}, from: ui.invFrom || null };
+  const dr = c && invDraftGet(c.id);
+  if (dr && dr.d) {
+    f.d = { ...f.d, ...dr.d, checklist: { ...(dr.d.checklist || {}) } };
+    f.saved = dr.at;
+  }
+  return f;
+}
+function invEditInspection(x) {
+  ui.invCar = x.car_id;
+  ui.invFrom = null;
+  ui.invForm = {
+    car: x.car_id,
+    edit: x.id,
+    ref: x.ref,
+    d: { date: x.date, inspector_id: x.inspector_id, odometer: x.odometer, condition: x.condition, fuel_level: x.fuel_level || '', notes: x.notes || '', checklist: { ...(x.checklist || {}) } },
+    photos: {},
+    logbook: null,
+    bad: {},
+  };
+  if (location.hash === '#/inventory-inspect') render();
+  else location.hash = '#/inventory-inspect';
+}
+const invFilled = (d) => !!(d.inspector_id || d.odometer || d.condition || d.notes || INV_ITEMS.some(([k]) => d.checklist[k]));
 function viewInventoryInspect() {
   const c = ui.invCar ? car(ui.invCar) : null,
-    f = (ui.invForm && ui.invForm.car === (c && c.id) && ui.invForm) || (ui.invForm = { car: c ? c.id : null, d: { date: S().today, checklist: {} }, photos: {}, logbook: null, bad: {} }),
+    f = (ui.invForm && ui.invForm.car === (c && c.id) && ui.invForm) || (ui.invForm = invNewForm(c)),
     d = f.d,
     l = c ? invLast(c) : null,
     pend = invCars().filter((x) => invNeedsInspect(x)).length,
@@ -416,58 +522,94 @@ function viewInventoryInspect() {
     checked = INV_ITEMS.filter(([k]) => d.checklist[k]).length,
     photoCount = INV_ANGLES.filter(([k]) => f.photos[k] || (c && invPhoto(c, k))).length,
     bad = (k) => (f.bad[k] ? ' bad' : ''),
-    status = l
-      ? `<span class="pill ${l.result === 'passed' ? 'good' : 'orange'} big">${l.result === 'passed' ? IC.check + ' Passed' : IC.info + ' Needs Attention'}</span><small>Last: ${esc(l.ref)} · ${srcDate(l.date)}</small>`
-      : `<span class="pill gray big">${IC.clock} Not Started</span>`;
-  const missing = Object.keys(f.bad).length;
+    ferr = (k) => (f.bad[k] ? `<small class="ferr">${IC.info} ${INV_ERR[k]}</small>` : ''),
+    lbLater = d.checklist.logbook === 'not_received',
+    status = f.edit
+      ? `<span class="pill info big">${IC.edit} Editing ${esc(f.ref)}</span>`
+      : !c
+        ? `<span class="pill gray big">${IC.clock} Not Started</span>`
+        : invFilled(d)
+          ? `<span class="pill info big">${IC.clock} In Progress</span>`
+          : `<span class="pill warn big">${IC.clock} Pending Inspection</span>${l ? `<small>Last: ${esc(l.ref)} · ${l.result === 'passed' ? 'Passed' : 'Needs Attention'}</small>` : ''}`;
+  const missing = Object.keys(f.bad).filter((k) => !k.startsWith('c_')).length + (Object.keys(f.bad).some((k) => k.startsWith('c_')) ? 1 : 0);
   return {
-    title: 'Add Inspection',
+    title: f.edit ? 'Edit Inspection' : 'Add Inspection',
+    badge: f.edit ? ` <span class="href">${esc(f.ref)}</span>` : '',
     icon: IC.target,
-    crumbs: [['inventory', 'Inventory'], ['inventory-records', 'Inspections']],
-    sub: 'Select a vehicle, then capture the physical inspection details and condition.',
-    html: `${missing ? `<div class="ierr">${IC.info}<div><b>Inspection not saved – ${pl(missing, 'required field')} ${missing === 1 ? 'is' : 'are'} missing</b><span>Fix the fields highlighted in red, then click Save Inspection again.</span></div></div>` : ''}
-      ${invPicker(c, { filter: invCanInspect, hint: `● ${pl(pend, 'vehicle')} pending inspection`, status: `<div class="ist-h red-h">${IC.list} Inspection Status</div><div class="ist-b">${status}</div>` })}
+    crumbs: [['inventory-records', 'Inspections']],
+    sub: c ? 'Capture the physical inspection details and vehicle condition.' : 'Select a vehicle, then capture the physical inspection details.',
+    head: missing
+      ? `<div class="ierr" role="alert">${IC.info}<div><b>Inspection not saved – ${pl(missing, 'required field')} ${missing === 1 ? 'is' : 'are'} missing</b><span>Fix the fields highlighted in red, then click Save Inspection again.</span></div><button type="button" id="invErrX" aria-label="Close">${IC.x}</button></div>`
+      : f.saved && c && !f.edit
+        ? invHeadNote(`<span id="invSaved">Draft auto-saved ${invClock(f.saved)}</span>`)
+        : f.from === 'records'
+          ? invHeadNote('Opened from Inventory Records')
+          : '',
+    html: `${invPicker(c, {
+      filter: invCanInspect,
+      hint: `● ${pend} pending`,
+      err: f.bad.car ? INV_ERR.car : '',
+      badge: c && f.from === 'records' && !invFilled(d) && !f.edit ? 'Pre-selected' : '',
+      fixed: !!f.edit,
+      status: `<div class="ist-h red-h">${IC.list} Inspection Status</div><div class="ist-b">${status}</div>`,
+    })}
       <form id="invIF" class="igrid3${off ? ' off' : ''}" novalidate autocomplete="off">
         <div class="panel rh">${panelH(IC.list, 'Inspection Details')}
-          <label class="sf${bad('date')}"><span>Inspection Date <i class="req">*</i></span><input type="date" name="date" value="${esc(d.date || S().today)}" max="${S().today}" ${off ? 'disabled' : ''}></label>
-          <label class="sf${bad('inspector_id')}"><span>Inspector <i class="req">*</i></span><select name="inspector_id" ${off ? 'disabled' : ''}><option value="">Select inspector</option>${users.map((u) => `<option value="${u.id}" ${+d.inspector_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
-          <label class="sf${bad('odometer')}"><span>Odometer Reading <i class="req">*</i></span><span class="kes km"><input name="odometer" inputmode="numeric" placeholder="e.g. ${c && c.mileage ? K(c.mileage) : '125,430'}" value="${esc(d.odometer || '')}" ${off ? 'disabled' : ''}><b>km</b></span></label>
-          <label class="sf${bad('condition')}"><span>Overall Vehicle Condition <i class="req">*</i></span><select name="condition" ${off ? 'disabled' : ''}><option value="">Select condition</option>${Object.entries(INV_COND).map(([k, v]) => `<option value="${k}" ${d.condition === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          <label class="sf grow"><span>Inspection Notes</span><textarea name="notes" maxlength="1000" placeholder="Note any damage, missing items or repairs needed…" ${off ? 'disabled' : ''}>${esc(d.notes || '')}</textarea></label>
+          <label class="sf${bad('date')}"><span>Inspection Date <i class="req">*</i></span><input type="date" name="date" value="${esc(d.date || S().today)}" max="${S().today}" ${off ? 'disabled' : ''}>${ferr('date')}</label>
+          <label class="sf${bad('inspector_id')}"><span>Inspector <i class="req">*</i></span><select name="inspector_id" ${off ? 'disabled' : ''}><option value="">Select inspector</option>${users.map((u) => `<option value="${u.id}" ${+d.inspector_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>${ferr('inspector_id')}</label>
+          <label class="sf${bad('odometer')}"><span>Odometer Reading <i class="req">*</i></span><span class="kes km"><input name="odometer" inputmode="numeric" placeholder="e.g. ${c && c.mileage ? K(c.mileage) : '125,430'}" value="${esc(d.odometer == null ? '' : String(d.odometer))}" ${off ? 'disabled' : ''}><b>km</b></span>${ferr('odometer')}</label>
+          <label class="sf"><span>Fuel Level</span><select name="fuel_level" ${off ? 'disabled' : ''}><option value="">Select fuel level</option>${INV_FUEL.map(([k, t]) => `<option value="${k}" ${d.fuel_level === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="sf${bad('condition')}"><span>Overall Vehicle Condition <i class="req">*</i></span><select name="condition" class="tone ${invTone(d.condition)}" ${off ? 'disabled' : ''}><option value="">Select condition</option>${Object.entries(INV_COND).map(([k, v]) => `<option value="${k}" ${d.condition === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${ferr('condition')}</label>
+          <label class="sf grow"><span class="sf-h"><span>Inspection Notes</span><small id="invNC">${(d.notes || '').length} / 500</small></span><textarea name="notes" maxlength="500" placeholder="Note any damage, missing items or repairs needed…" ${off ? 'disabled' : ''}>${esc(d.notes || '')}</textarea></label>
         </div>
         <div class="panel rh">${panelH(IC.list, 'Inspection Checklist', `<span class="hcount">${checked} of 6 checked</span>`)}
-          <table class="ichk"><thead><tr><th>Item</th><th>Condition</th><th>Options</th></tr></thead><tbody>${INV_ITEMS.map(([k, label, ic, opts]) => `<tr class="${f.bad['c_' + k] ? 'bad' : ''}"><td>${ic}<b>${label}</b></td><td><select name="c_${k}" ${off ? 'disabled' : ''}><option value="">Select</option>${opts.map(([v, t]) => `<option value="${v}" ${d.checklist[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td class="opts">${opts.map((o) => o[1]).join(' / ')}</td></tr>`).join('')}</tbody></table>
-          <div class="ilb${bad('logbook')}"><h4>${IC.doc} Attach Logbook <i class="req">*</i></h4><div class="ilb-g"><div class="ilb-drop" data-lb>${IC.upload}<span>Drag and drop the logbook copy here, or</span><button type="button" class="btn sm red-o" data-lbpick ${off ? 'disabled' : ''}>${IC.upload} Choose File</button></div>
-            <div class="ilb-i"><small>Allowed: JPG, PNG, PDF<br>Max size: 10 MB</small><div class="ilb-f">${f.logbook ? `${IC.doc} ${esc(f.logbook.name)}` : c && c.logbook_file ? `${IC.check} Logbook copy on file` : 'No file uploaded yet'}</div><small>Required when the logbook is marked “With Us”.</small></div></div>
-            <input type="file" id="invLb" accept="application/pdf,image/jpeg,image/png" hidden></div>
+          <table class="ichk"><thead><tr><th>Item</th><th>Condition</th><th>Options</th></tr></thead><tbody>${INV_ITEMS.map(([k, label, ic, opts]) => `<tr class="${f.bad['c_' + k] ? 'bad' : ''}"><td>${ic}<b>${label}</b></td><td><select name="c_${k}" class="tone ${invTone(d.checklist[k])}" ${off ? 'disabled' : ''}><option value="">Select</option>${opts.map(([v, t]) => `<option value="${v}" ${d.checklist[k] === v ? 'selected' : ''}>${k === 'logbook' && v === 'not_received' ? 'Not yet Rec.' : t}</option>`).join('')}</select></td><td class="opts">${opts.map((o) => o[1]).join(' / ')}</td></tr>`).join('')}</tbody></table>
+          ${
+            lbLater && !f.logbook
+              ? `<div class="ilb later"><h4>${IC.doc} Attach Logbook <small>(Optional now)</small></h4><div class="ilb-none">${IC.doc}<b>Logbook upload not required</b><span>Logbook is marked “Not yet Received”. Upload it later from the inspection record once it is received from the owner.</span><em>Reminder will show on the vehicle record</em></div></div>`
+              : `<div class="ilb${bad('logbook')}"><h4>${IC.doc} Attach Logbook ${lbLater ? '<small>(Optional now)</small>' : '<i class="req">*</i>'}</h4><div class="ilb-g"><div class="ilb-drop" data-lb>${IC.upload}<span>Drag and drop the logbook copy here, or</span><button type="button" class="btn sm red-o" data-lbpick ${off ? 'disabled' : ''}>${IC.upload} Choose File</button></div>
+            <div class="ilb-i"><small>Allowed: JPG, PNG, PDF<br>Max size: 10 MB</small><div class="ilb-f">${f.logbook ? `${IC.doc} ${esc(f.logbook.name)}` : c && c.logbook_file ? `${IC.check} Logbook copy on file` : 'No file uploaded yet'}</div><small>Required when the logbook is marked “With Us”.</small></div></div>${f.bad.logbook ? `<small class="ferr">${IC.info} ${INV_ERR.logbook}</small>` : ''}</div>`
+          }
+          <input type="file" id="invLb" accept="application/pdf,image/jpeg,image/png" hidden>
         </div>
         <div class="panel rh">${panelH(IC.camera || IC.eye, 'Vehicle Photos', `<span class="hcount">${photoCount} of 6</span>`)}
           <div class="iup" data-ph>${IC.upload}<b>Upload Vehicle Photos</b><span>Drag and drop or click to browse<br>(Front, Back, Left, Right, Interior, Engine)</span><button type="button" class="btn sm red-o" data-phpick ${off ? 'disabled' : ''}>${IC.upload} Choose Files</button></div>
           <small class="muted c">Allowed: JPG, PNG &nbsp;|&nbsp; Max size: 5 MB per file</small>
-          <div class="islots">${INV_ANGLES.map(([k, l]) => {
+          <div class="islots">${INV_ANGLES.map(([k, lb]) => {
             const nf = f.photos[k],
               old = c && invPhoto(c, k);
-            return `<div class="islot"><button type="button" data-slot="${k}" ${off ? 'disabled' : ''} aria-label="${l} photo">${nf ? `<img src="${URL.createObjectURL(nf)}" alt="">` : old ? `<img src="${old.thumb}" alt="">` : IC.plus}</button><span>${l}</span></div>`;
+            return `<div class="islot${nf || old ? ' has' : ''}"><button type="button" data-slot="${k}" ${off ? 'disabled' : ''} aria-label="${lb} photo">${nf ? `<img src="${URL.createObjectURL(nf)}" alt="">` : old ? `<img src="${old.thumb}" alt="">` : IC.plus}</button>${nf ? `<button type="button" class="islot-x" data-rm="${k}" aria-label="Remove ${lb} photo">${IC.x}</button>` : old ? `<span class="islot-ok" title="Saved">${IC.check}</span>` : ''}<span>${lb}</span></div>`;
           }).join('')}</div>
           <input type="file" id="invPh" accept="image/jpeg,image/png" multiple hidden><input type="file" id="invPh1" accept="image/jpeg,image/png" hidden>
         </div>
       </form>
       <div class="err" id="invErr"></div>
-      <div class="src-acts plain"><button type="button" class="btn big" id="invCancel">${IC.back} Cancel</button><span class="grow"></span><button type="button" class="btn red big" id="invSave" ${off ? 'disabled' : ''}>${IC.check} Save Inspection</button></div>`,
+      <div class="src-acts plain"><button type="button" class="btn big" id="invCancel">${IC.back} Cancel</button><span class="grow"></span><button type="button" class="btn red big" id="invSave">${IC.check} ${f.edit ? 'Save Changes' : 'Save Inspection'}</button></div>`,
     bind: () => bindInventoryInspect(c, f),
   };
 }
 function bindInventoryInspect(c, f) {
   invBindPicker(invCanInspect, (x) => {
     ui.invCar = x ? x.id : null;
+    ui.invFrom = null;
     ui.invForm = null;
     render();
   });
+  if ($('#invErrX')) $('#invErrX').onclick = () => $('.ierr').remove();
   $('#invCancel').onclick = () => {
+    const back = f.edit ? '#/inventory-inspection' : '#/inventory-records';
+    if (f.edit) ui.invIns = f.edit;
     ui.invForm = null;
-    ui.invCar = null;
-    location.hash = '#/inventory-records';
+    if (!f.edit) ui.invCar = null;
+    location.hash = back;
   };
+  $('#invSave').onclick = c
+    ? null
+    : () => {
+        f.bad = { car: 1 };
+        render();
+        window.scrollTo(0, 0);
+      };
   if (!c) return;
   const form = $('#invIF'),
     collect = () => {
@@ -477,10 +619,31 @@ function bindInventoryInspect(c, f) {
         else d[el.name] = el.value;
       });
     };
-  form.addEventListener('change', () => {
+  let t = null;
+  const autosave = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      collect();
+      invDraftPut(f);
+      const s = $('#invSaved');
+      if (s) s.textContent = `Draft auto-saved ${invClock(f.saved)}`;
+    }, 600);
+  };
+  form.addEventListener('input', (e) => {
+    if (e.target.name === 'notes') $('#invNC').textContent = `${e.target.value.length} / 500`;
+    autosave();
+  });
+  form.addEventListener('change', (e) => {
     collect();
-    const n = INV_ITEMS.filter(([k]) => f.d.checklist[k]).length;
-    $$('.hcount')[0].textContent = `${n} of 6 checked`;
+    invDraftPut(f);
+    if (e.target.tagName === 'SELECT') {
+      Object.keys(f.bad).forEach((k) => {
+        if (k === e.target.name || k === 'c_' + e.target.name.slice(2)) delete f.bad[k];
+      });
+      const y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    }
   });
   const lb = $('#invLb'),
     takeLb = (file) => {
@@ -488,9 +651,10 @@ function bindInventoryInspect(c, f) {
       if (file.size > 10 * 1048576) return ($('#invErr').textContent = 'The logbook file is over 10 MB.');
       collect();
       f.logbook = file;
+      delete f.bad.logbook;
       render();
     };
-  $('[data-lbpick]').onclick = () => lb.click();
+  if ($('[data-lbpick]')) $('[data-lbpick]').onclick = () => lb.click();
   lb.onchange = (e) => takeLb(e.target.files[0]);
   const ph = $('#invPh'),
     ph1 = $('#invPh1'),
@@ -514,12 +678,21 @@ function bindInventoryInspect(c, f) {
         ph1.click();
       })
   );
+  $$('[data-rm]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        collect();
+        delete f.photos[b.dataset.rm];
+        render();
+      })
+  );
   ph1.onchange = (e) => takePh(e.target.files, slot);
   [
     ['[data-ph]', (fs) => takePh(fs)],
     ['[data-lb]', (fs) => takeLb(fs[0])],
   ].forEach(([sel, fn]) => {
     const z = $(sel);
+    if (!z) return;
     z.addEventListener('dragover', (e) => {
       e.preventDefault();
       z.classList.add('over');
@@ -549,7 +722,8 @@ function bindInventoryInspect(c, f) {
       window.scrollTo(0, 0);
       return;
     }
-    const btn = e.currentTarget;
+    const btn = e.currentTarget,
+      from = invStage(c);
     btn.disabled = true;
     try {
       if (f.logbook) {
@@ -569,50 +743,62 @@ function bindInventoryInspect(c, f) {
         await API.upload('inspections.photo', fd);
         delete f.photos[k];
       }
-      const r = await API.post('inspections.save', {
+      const body = {
         car_id: c.id,
         date: d.date,
         inspector_id: d.inspector_id,
         odometer: d.odometer,
+        fuel_level: d.fuel_level || '',
         condition: d.condition,
         notes: d.notes,
         checklist: d.checklist,
-      });
+      };
+      const r = f.edit ? await API.post('inspections.update', { ...body, id: f.edit }) : await API.post('inspections.save', body);
+      invDraftDrop(c.id);
+      const edited = !!f.edit;
       ui.invForm = null;
       await loadState();
       render();
-      invInspected(car(c.id), r);
+      invInspected(car(c.id), r, d, from, edited);
     } catch (x) {
       $('#invErr').textContent = x.message;
       btn.disabled = false;
     }
   };
 }
-function invInspected(c, r) {
-  const ok = r.result === 'passed';
-  srcDone(
-    ok ? 'Inspection Saved – Passed' : 'Inspection Saved – Needs Attention',
-    ok
-      ? `${esc(c.plate || invName(c))} passed inspection and can now be made Available.`
-      : `${esc(c.plate || invName(c))} has problems to fix before it can be sold.`,
+/** The "Inspection Saved Successfully!" window. */
+function invInspected(c, r, d, from, edited) {
+  const ok = r.result === 'passed',
+    issues = invIssues(d.condition, d.checklist),
+    insp = (S().users || []).find((u) => u.id === +d.inspector_id),
+    lbLater = d.checklist.logbook === 'not_received',
+    plate = esc(c.plate || invName(c)),
+    row = (ic, label, val) => `<div>${ic}<span>${label}</span><b>${val}</b></div>`;
+  const note = ok
+    ? `${plate} passed inspection. Update its status to Available so it can be sold.${lbLater ? ' Logbook reminder set on the vehicle record.' : ''}`
+    : `${plate} is not available for sale until the issues are fixed and it is re-inspected.${lbLater ? ' Logbook reminder set on the vehicle record.' : ''}`;
+  const bg = modal(
+    '',
+    `<div class="done idone"><div class="done-ic">${IC.check}</div><h2>${edited ? 'Inspection Updated Successfully!' : 'Inspection Saved Successfully!'}</h2>
+      <p>${plate} has been inspected – ${issues.length ? `${pl(issues.length, 'issue')} need${issues.length === 1 ? 's' : ''} attention.` : 'no issues found.'}</p>
+      <div class="done-rows">
+        ${row(IC.tag, 'Inspection No.:', `<span class="href">${esc(r.ref)}</span>`)}
+        ${row(IC.car, 'Vehicle:', `${plate} · ${esc(invName(c))}`)}
+        ${row(IC.user, 'Inspector:', esc(insp ? insp.name : '—'))}
+        ${row(IC.check, 'Overall Condition:', invCondDot(d.condition))}
+        ${row(IC.warn, 'Issues Found:', issues.length ? issues.map((x) => `<span class="ichip ${/faulty|failed|poor|No /.test(x) ? 'no' : 'mid'}">${esc(x)}</span>`).join(' ') : '<span class="ichip ok">None</span>')}
+        ${row(IC.refresh, 'Inventory Status:', `${invPill(from === 'attention' || from === 'pending' ? from : invStage(c))} ${IC.chevR} ${ok ? '<span class="pill good">Ready for sale</span>' : invPill('attention')}`)}
+      </div>
+      <div class="done-note ${ok ? '' : 'warn'}">${IC.info}<span>${note}</span></div></div>`,
     [
-      [IC.tag, 'Inspection Reference:', r.ref, true],
-      [IC.car, 'Registration Number:', c.plate],
-      [IC.car, 'Make / Model:', invName(c)],
-      [IC.clipCheck, 'Condition:', INV_COND[c.condition] || '—'],
-      [IC.clock, 'Odometer:', invKm(c)],
-    ],
-    ok
-      ? 'Next: update the vehicle’s status to Available so it can be sold.'
-      : 'Fix the problems noted, then inspect the vehicle again.',
-    [
-      { label: `${IC.eye} View Vehicle`, fn: async () => setTimeout(() => invView(c), 0) },
-      { label: `${IC.list} Back to Records`, fn: async () => (location.hash = '#/inventory-records') },
+      { label: `${IC.eye} View Inspection`, fn: async () => setTimeout(() => invOpenInspection(r.id), 0) },
       ok
-        ? { label: `${IC.refresh} Update Status`, cls: 'primary', fn: async () => invGo('inventory-status', c.id) }
-        : { label: `${IC.clipCheck} Inspect Again`, cls: 'primary', fn: async () => invGo('inventory-inspect', c.id) },
-    ]
+        ? { label: `${IC.refresh} Update Status`, cls: 'red', fn: async () => invGo('inventory-status', c.id) }
+        : { label: `${IC.list} Go to Inventory`, cls: 'red', fn: async () => (location.hash = '#/inventory-records') },
+    ],
+    'done-m idone-m'
   );
+  return bg;
 }
 
 /* ---------- Update Vehicle Status ---------- */
@@ -621,6 +807,7 @@ function viewInventoryStatus() {
     st = c ? invStage(c) : null,
     off = !c || c.status === 'sold',
     sel = ui.invNew || '',
+    keep = ui.invKeep || {},
     l = c ? invLast(c) : null,
     choices = ['available', 'reserved', 'unavailable', 'withdrawn'],
     canPick = (k) =>
@@ -636,14 +823,16 @@ function viewInventoryStatus() {
           : k === 'withdrawn' && c.ownership !== 'consignment'
             ? 'Third-party vehicles only'
             : { available: 'Ready for sale', reserved: 'Held for a customer', unavailable: 'Temporarily off sale', withdrawn: 'Owner withdrew the vehicle' }[k],
-    rows = (list) => list.map(([a, b]) => `<div class="vd"><span>${a}</span><b>${b}</b></div>`).join('');
+    rows = (list) => list.map(([a, b]) => `<div class="vd"><span>${a}</span><b>${b}</b></div>`).join(''),
+    maxDay = new Date(D(S().today).getTime() + 90 * 864e5).toISOString().slice(0, 10);
   return {
     title: 'Update Vehicle Status',
     icon: IC.target,
-    crumbs: [['inventory', 'Inventory']],
+    crumbs: [['inventory-records', 'Inventory Records']],
     crumb: 'Update Status',
     sub: 'Change the current status of the vehicle and add relevant details.',
-    html: `${invPicker(c, { filter: (x) => x.status !== 'sold', big: true, hint: 'Sold vehicles cannot be updated', status: `<div class="cst"><b>Current Status</b>${c ? invPill(st) : '<span class="pill gray">Not selected</span>'}</div>` })}
+    head: ui.invFrom === 'records' && c ? invHeadNote('Opened from Inventory Records') : '',
+    html: `${invPicker(c, { filter: (x) => x.status !== 'sold', hint: 'Sold vehicles cannot be updated', status: `<div class="cst"><b>Current Status</b>${c ? invPill(st) : '<span class="pill gray">Not selected</span>'}${c && c.status === 'reserved' && c.reserved_for ? `<small>For ${esc(c.reserved_for)}${c.reserved_until ? ` until ${srcDate(c.reserved_until)}` : ''}</small>` : ''}</div>` })}
       <div class="igrid3 st">
         <div class="panel rh">${panelH(IC.list, 'Vehicle Details')}${
           c
@@ -656,23 +845,30 @@ function viewInventoryStatus() {
                 ['Colour:', esc(c.color || '—')],
                 ['Odometer:', invKm(c)],
                 ['Ownership:', `<span class="tag">${invOwn(c)}</span>`],
-                ['Location:', `<span class="tag">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</span>`],
+                ['Location:', `<span class="tag ${c.location === 'offsite' ? 'off' : ''}">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</span>`],
               ])
             : `<div class="nov">${IC.car}<b>No vehicle selected</b><span>Search for a vehicle above to see its details here.</span></div>`
         }</div>
         <div class="panel rh">${panelH(IC.edit, 'Update Vehicle Status')}
           <form id="invSF" novalidate>
-          <label class="sf"><span>New Status <i class="req">*</i></span><select name="status" id="invNew" ${off ? 'disabled' : ''}><option value="">Select new status</option>${c ? choices.map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''} ${canPick(k) ? '' : 'disabled'}>${INV_STAGE[k][0]} — ${why(k)}</option>`).join('') + `<option disabled>Sold — Set from the Sales module</option>` : ''}</select></label>
-          <label class="sf"><span>Status Date <i class="req">*</i></span><input type="date" name="date" value="${S().today}" max="${S().today}" ${off ? 'disabled' : ''}></label>
-          <label class="sf"><span>Remarks <small class="auto">(Optional${sel === 'reserved' ? '; required for Reserved: who it is held for' : ''})</small></span><textarea name="remarks" id="invRem" maxlength="500" placeholder="Add a note about this status change…" ${off ? 'disabled' : ''}></textarea><small class="cnt0" id="invCnt">0 / 500</small></label>
-          ${c ? `<div class="sflow">${invPill(st)}${IC.chevR}${sel ? invPill(sel) : '<span class="pill q">?</span>'}</div>` : `<div class="snote">${IC.info} Select a vehicle first to enable the status fields.</div>`}
+          <label class="sf${sel ? ' picked' : ''}"><span>New Status <i class="req">*</i></span><select name="status" id="invNew" ${off ? 'disabled' : ''}><option value="">Select new status</option>${c ? choices.map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''} ${canPick(k) ? '' : 'disabled'}>${INV_STAGE[k][0]} — ${why(k)}</option>`).join('') + `<option disabled>Sold — Set from the Sales module</option>` : ''}</select></label>
+          <label class="sf"><span>Status Date <i class="req">*</i></span><input type="date" name="date" value="${esc(keep.date || S().today)}" max="${S().today}" ${off ? 'disabled' : ''}></label>
+          ${
+            sel === 'reserved'
+              ? `<div class="sf2"><label class="sf"><span>Reserved For <i class="req">*</i></span><input name="reserved_for" maxlength="120" placeholder="Customer name" value="${esc(keep.reserved_for || '')}"></label>
+            <label class="sf"><span>Reserved Until <i class="req">*</i></span><input type="date" name="reserved_until" min="${S().today}" max="${maxDay}" value="${esc(keep.reserved_until || '')}"></label></div>`
+              : ''
+          }
+          <label class="sf"><span class="sf-h"><span>Remarks <small class="auto">(Optional)</small></span></span><textarea name="remarks" id="invRem" maxlength="500" placeholder="Add a note about this status change…" ${off ? 'disabled' : ''}>${esc(keep.remarks || '')}</textarea><small class="cnt0" id="invCnt">${(keep.remarks || '').length} / 500</small></label>
+          ${c && !off ? `<div class="sflow"><small>Status change</small><div>${invPill(st)}${IC.chevR}${sel ? invPill(sel) : '<span class="pill q">?</span>'}</div></div>` : !c ? `<div class="snote">${IC.info} Select a vehicle first to enable the status fields.</div>` : ''}
+          ${sel === 'reserved' ? `<small class="shint">${IC.info} Reverts to Available if not sold by the Reserved Until date.</small>` : ''}
           ${c && c.status === 'sold' ? `<div class="snote">${IC.info} Sold vehicles cannot be updated.</div>` : ''}
           ${c && !l && c.status === 'prep' ? `<div class="snote">${IC.info} This vehicle has not been inspected. It can be made Available after it passes inspection. <a href="#" data-insp="${c.id}">Add inspection</a></div>` : ''}
           </form>
         </div>
         <div class="panel rh">${panelH(IC.info, 'Vehicle Status Guide')}
           <table class="sguide"><thead><tr><th>Status</th><th>Description</th></tr></thead><tbody>${['pending', 'available', 'reserved', 'sold', 'unavailable', 'withdrawn', 'attention']
-            .map((k) => `<tr class="${st === k ? 'cur' : ''}"><td>${invPill(k)}</td><td>${INV_STAGE[k][3]}${st === k ? '<em>Current</em>' : ''}</td></tr>`)
+            .map((k) => `<tr class="${sel === k ? 'sel' : st === k ? 'cur' : ''}"><td>${invPill(k)}</td><td>${INV_STAGE[k][3]}${sel === k ? '<em>Selected</em>' : st === k ? '<em>Current</em>' : ''}</td></tr>`)
             .join('')}</tbody></table>
         </div>
       </div>
@@ -684,50 +880,69 @@ function viewInventoryStatus() {
         (x) => {
           ui.invCar = x ? x.id : null;
           ui.invNew = '';
+          ui.invKeep = null;
+          ui.invFrom = null;
           render();
         }
       );
       invBindActions();
-      $('#invBack').onclick = () => (location.hash = '#/inventory-records');
-      $('#invCancel').onclick = () => {
+      const leave = () => {
         ui.invNew = '';
+        ui.invKeep = null;
         ui.invCar = null;
         location.hash = '#/inventory-records';
       };
+      $('#invBack').onclick = leave;
+      $('#invCancel').onclick = leave;
       if (!c || off) return;
+      const fm = $('#invSF'),
+        grab = () => {
+          const k = {};
+          ['date', 'reserved_for', 'reserved_until', 'remarks'].forEach((n) => fm[n] && (k[n] = fm[n].value));
+          return k;
+        };
       $('#invNew').onchange = (e) => {
-        const rem = $('#invRem').value;
+        ui.invKeep = grab();
         ui.invNew = e.target.value;
         render();
-        $('#invRem').value = rem;
-        $('#invCnt').textContent = `${rem.length} / 500`;
       };
       $('#invRem').oninput = (e) => ($('#invCnt').textContent = `${e.target.value.length} / 500`);
       $('#invUpd').onclick = async (e) => {
-        const fm = $('#invSF'),
-          to = fm.status.value;
-        if (to === 'reserved' && !fm.remarks.value.trim())
-          return ($('#invErr').textContent = 'Add a remark saying who the vehicle is reserved for.');
+        const to = fm.status.value,
+          k = grab();
+        if (to === 'reserved') {
+          if (!k.reserved_for.trim()) return ($('#invErr').textContent = 'Enter who the vehicle is reserved for.');
+          if (!k.reserved_until) return ($('#invErr').textContent = 'Choose the Reserved Until date.');
+          if (k.reserved_until < S().today) return ($('#invErr').textContent = 'The Reserved Until date must be today or later.');
+        }
         e.currentTarget.disabled = true;
         try {
-          await API.post('cars.set_status', { car_id: c.id, status: to, date: fm.date.value, remarks: fm.remarks.value });
+          await API.post('cars.set_status', { car_id: c.id, status: to, date: k.date, remarks: k.remarks, reserved_for: k.reserved_for || '', reserved_until: k.reserved_until || '' });
           const from = st;
           ui.invNew = '';
+          ui.invKeep = null;
           await loadState();
           render();
           srcDone(
             'Status Updated Successfully!',
             `${esc(c.plate || invName(c))} is now ${INV_STAGE[to][0]}.`,
             [
-              [IC.car, 'Registration Number:', c.plate],
-              [IC.car, 'Make / Model:', invName(c)],
+              [IC.car, 'Vehicle:', `${c.plate || ''} · ${invName(c)}`],
               [IC.refresh, 'Previous Status:', INV_STAGE[from][0]],
               [IC.check, 'New Status:', INV_STAGE[to][0]],
-              [IC.cal, 'Status Date:', srcDate(fm.date.value)],
+              [IC.cal, 'Status Date:', srcDate(k.date)],
+              ...(to === 'reserved'
+                ? [
+                    [IC.user, 'Reserved For:', k.reserved_for],
+                    [IC.cal, 'Reserved Until:', srcDate(k.reserved_until)],
+                  ]
+                : []),
             ],
-            'The change has been saved and logged in the vehicle’s history.',
+            to === 'reserved'
+              ? 'If the vehicle is not sold by the Reserved Until date, it goes back to Available automatically.'
+              : 'The change has been saved and logged in the vehicle’s history.',
             [
-              { label: `${IC.eye} View Vehicle`, fn: async () => setTimeout(() => invView(car(c.id)), 0) },
+              { label: `${IC.eye} View Vehicle`, fn: async () => invGo('inventory-vehicle', c.id) },
               { label: `${IC.list} Back to Records`, cls: 'primary', fn: async () => (location.hash = '#/inventory-records') },
             ]
           );
@@ -740,76 +955,232 @@ function viewInventoryStatus() {
   };
 }
 
-/* ---------- vehicle and inspection windows ---------- */
+/* ---------- Vehicle Details page ---------- */
 function invView(c) {
-  if (!c) return;
+  if (c) invGo('inventory-vehicle', c.id);
+}
+/** Everything that happened to a car, newest first: status changes, inspections, arrival, sourcing. */
+function invTimeline(c) {
+  const ev = [],
+    s = invSrc(c);
+  (S().status_log || [])
+    .filter((x) => x.car_id === c.id)
+    .forEach((x) => {
+      const k = x.to === 'prep' ? 'pending' : x.to;
+      ev.push({ at: x.at || x.date, cls: INV_STAGE[k] ? INV_STAGE[k][1] : 'gray', t: INV_STAGE[k] ? INV_STAGE[k][0] : x.to, d: x.remarks ? esc(x.remarks) : !x.from ? 'Added to inventory' : `Status updated${x.by ? ' by ' + esc(x.by) : ''}` });
+    });
+  const added = (S().status_log || []).some((x) => x.car_id === c.id && !x.from);
+  invInspections(c.id).forEach((x) =>
+    ev.push({
+      at: x.created_at,
+      cls: x.result === 'passed' ? 'info' : 'orange',
+      t: x.result === 'passed' ? 'Inspection passed' : 'Inspection: needs attention',
+      d: `<a href="#" data-ins="${x.id}" class="ulink">${esc(x.ref)}</a>${x.inspector ? ` by ${esc(x.inspector)}` : ''}`,
+    })
+  );
+  if (!added) ev.push({ at: c.created_at, cls: 'warn', t: 'Pending Inspection', d: 'Added to inventory' });
+  if (s) ev.push({ at: s.submitted_at || s.created_at, cls: 'bad', t: 'Sourced', d: `${esc(s.ref)} registered` });
+  return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function viewInventoryVehicle() {
+  const c = ui.invCar ? car(ui.invCar) : null;
+  if (!c) {
+    setTimeout(() => (location.hash = '#/inventory-records'), 0);
+    return { title: 'Vehicle Details', html: '' };
+  }
   const st = invStage(c),
     l = invLast(c),
     s = invSrc(c),
-    ins = invInspections(c.id),
-    hist = (S().status_log || []).filter((x) => x.car_id === c.id),
+    d = invDays(c),
+    mgr = isMgr(),
+    photo = invPhoto(c, 'front'),
     rows = (list) =>
       list
         .filter(Boolean)
-        .map(([a, b]) => `<div class="rv"><span>${a}:</span><b>${b == null || b === '' ? '—' : b}</b></div>`)
+        .map(([a, b]) => `<div class="vd"><span>${a}</span><b>${b == null || b === '' ? '—' : b}</b></div>`)
         .join(''),
-    box = (ic, t, body) => `<div class="rbox"><div class="rbox-h">${ic}<b>${t}</b></div>${body}</div>`,
-    stat = (lb, v, cls = '') => `<div class="dstat"><span>${lb}</span><b class="${cls}">${v}</b></div>`,
-    d = invDays(c);
-  const bg = modal(
-    `<span class="mh-ic">${IC.car}</span><span class="mh-t"><b>${esc(c.plate || '—')} · ${esc(invName(c))}</b><small><em>${esc(c.stock_no || '')}</em>${s ? ` · ${esc(s.ref)}` : ''} · in stock since ${srcDate(c.in_date)}</small></span><span class="mh-p">${invPill(st)}${invOwnPill(c)}${invLocPill(c)}</span>`,
-    `<div class="dstats">${stat('Days in Stock', c.status === 'sold' ? 'Sold' : d != null ? d : '—')}${stat('Odometer', invKm(c))}${stat('Condition', l ? INV_COND[l.condition] : 'Not inspected', l ? (l.result === 'passed' ? 'g' : 'r') : '')}${stat('Logbook', c.logbook_status === 'with_us' ? 'With Us' : c.logbook_status === 'not_received' ? 'Not yet Received' : '—')}</div>
-    <div class="rgrid fg">
-      ${box(IC.car, 'Vehicle Details', rows([['Registration Number', esc(c.plate)], ['Make', esc(c.make)], ['Model', esc(c.model)], ['Year', c.year], ['Colour', esc(c.color)], ['Chassis Number', esc(c.chassis)], ['Engine No.', esc(c.engine_no)], ['Log Book No.', esc(c.logbook_no)], ['Stock No.', esc(c.stock_no)], ['Sourcing Reference', s ? `<a href="#" data-src="${s.id}" class="ulink">${esc(s.ref)}</a>` : '']]))}
-      <div class="rcol">
-        ${box(IC.clipCheck, 'Latest Inspection', l ? rows([['Reference', `<a href="#" data-ins="${l.id}" class="ulink">${esc(l.ref)}</a>`], ['Result', l.result === 'passed' ? 'Passed' : 'Needs Attention'], ['Date', srcDate(l.date)], ['Inspector', esc(l.inspector)], ['Condition', INV_COND[l.condition]], ['Notes', esc(l.notes)]]) : '<div class="muted">Not inspected yet.</div>')}
-        ${box(IC.refresh, 'Status History', hist.length ? rows(hist.slice(0, 6).map((x) => [srcDate(x.date), `${INV_STAGE[x.to] ? INV_STAGE[x.to][0] : esc(x.to)}${x.remarks ? ' – ' + esc(x.remarks) : ''}`])) : '<div class="muted">No status changes yet.</div>')}
+    person = (role, name, phone, idNo) =>
+      name
+        ? `<div class="vperson"><span class="av">${initials(name)}</span><div><small>${role}</small><b>${esc(name)}</b><span>${[phone, idNo ? 'ID ' + idNo : ''].filter(Boolean).map(esc).join(' · ')}</span></div></div>`
+        : '',
+    money = (lb, v, cls = '') => `<div class="vmoney"><small>${lb}</small><b class="${cls}">${v == null ? '—' : KES(v)}</b></div>`;
+  const ownership = s && mgr
+    ? `<div class="vown"><div><small>Ownership</small>${invOwnPill(c)}</div><div><small>Date Added</small><b>${srcDate(s.sourcing_date || c.in_date)}</b></div></div>
+      ${person('Seller / Supplier', s.seller_name, s.seller_phone, s.seller_id_no)}
+      ${c.ownership === 'consignment' ? person('Third-Party Owner', s.owner_name, s.owner_phone, s.owner_id_no) : ''}
+      ${person(s.buyer_type === 'owner' ? 'Buyer (Business Owner)' : 'Buyer (Yard Staff)', s.buyer_name, s.buyer_phone, s.buyer_id_no)}
+      <h4 class="vsub">Payment Terms</h4>
+      <div class="vmoneys">${money('Agreed Price', s.agreed_price)}${money('Amount Paid', s.deposit, 'g')}${money('Balance', s.balance, s.balance > 0 ? 'r' : '')}${money('Commission', s.commission)}</div>
+      ${s.arrangement ? `<small class="muted vfoot">${esc(s.arrangement)}</small>` : ''}`
+    : `<div class="vown"><div><small>Ownership</small>${invOwnPill(c)}</div><div><small>Date Added</small><b>${srcDate(c.in_date)}</b></div></div>${mgr ? '<div class="muted">No sourcing record is linked to this vehicle.</div>' : ''}`;
+  const latest = l
+    ? `<a href="#" class="vlatest ${l.result === 'passed' ? 'ok' : 'att'}" data-ins="${l.id}"><div class="vl-h"><small>Latest Inspection</small><span class="pill ${l.result === 'passed' ? 'good' : 'orange'}">${l.result === 'passed' ? IC.check + ' Passed' : IC.info + ' Needs Attention'}</span></div><b class="ref">${esc(l.ref)}</b>
+        <div class="vl-g"><div><small>Inspector</small><b>${esc(l.inspector || '—')}</b></div><div><small>Date</small><b>${srcDate(l.date)}</b></div><div><small>Checklist</small><b>${Object.keys(l.checklist || {}).length} of 6</b></div><div><small>Photos</small><b class="${invPhotoCount(c) < 6 ? 'amb' : ''}">${invPhotoCount(c)} of 6</b></div></div></a>`
+    : `<div class="vlatest none"><b>Not inspected yet</b><span>Inspect the vehicle before it can be made Available.</span>${mgr && invCanInspect(c) ? `<button type="button" class="btn sm red-o" data-insp="${c.id}">${IC.clipCheck} Add Inspection</button>` : ''}</div>`;
+  return {
+    title: 'Vehicle Details',
+    badge: c.stock_no ? ` <span class="href">${esc(c.stock_no)}</span>` : '',
+    icon: IC.target,
+    crumbs: [['inventory-records', 'Inventory Records']],
+    crumb: esc(c.stock_no || c.plate || 'Vehicle'),
+    sub: 'Complete inventory record of this vehicle, from sourcing to sale.',
+    head: `<button type="button" class="btn" id="vPrint">${IC.print} Print</button>${mgr && c.status !== 'sold' ? `<button type="button" class="btn red" data-stat="${c.id}">${IC.refresh} Update Status</button>` : ''}`,
+    html: `<div class="ipick has vhead">
+        <div class="ipick-v">${photo ? `<img src="${photo.thumb}" alt="">` : `<span class="ph">${IC.car}<small>Front photo</small></span>`}<div class="ipick-n"><b>${esc(c.plate || '—')}</b><span>${esc(invName(c))}</span><small>Year: ${c.year || '—'}${c.color ? ' · ' + esc(c.color) : ''}</small></div></div>
+        <div class="ipick-i"><div>${IC.tag}<span>Sourcing Reference:</span>${s ? `<b class="ref">${esc(s.ref)}</b>` : '<b class="nil">—</b>'}</div><div>${IC.people}<span>Ownership:</span><b class="tag">${invOwn(c)}</b></div><div>${IC.pin}<span>Location:</span><b class="tag ${c.location === 'offsite' ? 'off' : ''}">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</b></div></div>
+        <div class="ipick-s2"><div class="cst"><b>Current Status</b>${invPill(st, 'big')}<small>${c.status === 'reserved' && c.reserved_for ? `For ${esc(c.reserved_for)}${c.reserved_until ? ` until ${srcDate(c.reserved_until)}` : ''}` : c.status === 'sold' ? `Sold ${srcDate(c.sold_date)}` : `Since ${srcDate(c.status_date || c.in_date)}${d != null ? ` · ${pl(d, 'day')} in stock` : ''}`}</small></div></div>
       </div>
-    </div>
-    ${(c.photos || []).length ? `<div class="vphotos">${INV_ANGLES.map(([k, lb]) => {
-      const p = invPhoto(c, k);
-      return p ? `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.thumb}" alt="${lb}"><span>${lb}</span></a>` : '';
-    }).join('')}${(c.photos || []).filter((p) => !p.angle).slice(0, 6).map((p) => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.thumb}" alt="Photo"></a>`).join('')}</div>` : ''}
-    ${ins.length > 1 ? `<div class="muted dby">${pl(ins.length, 'inspection')}: ${ins.map((x) => `<a href="#" data-ins="${x.id}">${esc(x.ref)}</a>`).join(', ')}</div>` : ''}`,
-    [
-      { label: 'Close', cls: 'f-left' },
-      c.status !== 'sold' ? { label: `${IC.clipCheck} Inspect`, fn: async () => invGo('inventory-inspect', c.id) } : null,
-      c.status !== 'sold' ? { label: `${IC.refresh} Update Status`, cls: 'primary', fn: async () => invGo('inventory-status', c.id) } : null,
-    ].filter(Boolean),
-    'xwide'
-  );
-  bg.classList.add('src-m');
-  $$('[data-ins]', bg).forEach(
-    (a) =>
-      (a.onclick = (e) => {
-        e.preventDefault();
-        bg.remove();
-        invInspView((S().inspections || []).find((x) => x.id === +a.dataset.ins));
-      })
-  );
-  $$('[data-src]', bg).forEach(
-    (a) =>
-      (a.onclick = (e) => {
-        e.preventDefault();
-        bg.remove();
-        srcModal(srcList().find((r) => r.id === +a.dataset.src));
-      })
-  );
+      ${c.logbook_status === 'not_received' && c.status !== 'sold' ? `<div class="snote vrem">${IC.book} Logbook not yet received from the owner. Upload a copy once it arrives.</div>` : ''}
+      <div class="igrid3 vgrid">
+        <div class="panel rh">${panelH(IC.list, 'Vehicle Information')}${rows([
+          ['Registration No.:', esc(c.plate)],
+          ['Make:', esc(c.make)],
+          ['Model:', esc(c.model)],
+          ['Year:', c.year],
+          ['Colour:', esc(c.color)],
+          ['Chassis No.:', esc(c.chassis)],
+          mgr ? ['Engine No.:', esc(c.engine_no)] : null,
+          mgr ? ['Log Book No.:', esc(c.logbook_no)] : null,
+          ['Odometer:', invKm(c)],
+          ['Fuel Level:', l && l.fuel_level ? invFuel(l.fuel_level) : '—'],
+          ['Condition:', invCondDot(c.condition)],
+        ])}</div>
+        <div class="panel rh">${panelH(IC.people, 'Ownership & Terms')}${ownership}</div>
+        <div class="panel rh">${panelH(IC.clipCheck, 'Inspection & History')}${latest}
+          <h4 class="vsub">Status History</h4>
+          <ol class="vtl">${invTimeline(c)
+            .map((e) => `<li class="${e.cls}"><i></i><div><b>${e.t}</b><span>${e.d}</span><small>${invWhen(e.at)}</small></div></li>`)
+            .join('')}</ol>
+        </div>
+      </div>
+      <div class="src-acts plain"><button type="button" class="btn big" id="vBack">${IC.back} Back to Records</button><span class="grow"></span><small class="muted">${s && s.by_name ? `Created by <b>${esc(s.by_name)}</b> · ` : ''}Last updated <b>${invWhen(c.updated_at || c.created_at)}</b></small></div>`,
+    bind: () => {
+      invBindActions();
+      $('#vPrint').onclick = () => window.print();
+      $('#vBack').onclick = () => (location.hash = '#/inventory-records');
+      $$('[data-ins]').forEach(
+        (a) =>
+          (a.onclick = (e) => {
+            e.preventDefault();
+            invOpenInspection(+a.dataset.ins);
+          })
+      );
+    },
+  };
+}
+
+/* ---------- Inspection Details page (read-only) ---------- */
+function invOpenInspection(id) {
+  ui.invIns = id;
+  if (location.hash === '#/inventory-inspection') render();
+  else location.hash = '#/inventory-inspection';
 }
 function invInspView(x) {
-  if (!x) return;
-  const c = car(x.car_id),
-    opt = (k, v) => ((INV_ITEMS.find((i) => i[0] === k) || [, , , []])[3].find((o) => o[0] === v) || [, v || '—'])[1];
-  const bg = modal(
-    `<span class="mh-ic">${IC.clipCheck}</span><span class="mh-t"><b>Inspection ${esc(x.ref)}</b><small>${esc(c ? `${c.plate || ''} · ${invName(c)}` : '')} · ${srcDate(x.date)} · by ${esc(x.inspector || '—')}</small></span><span class="mh-p"><span class="pill ${x.result === 'passed' ? 'good' : 'orange'}">${x.result === 'passed' ? 'Passed' : 'Needs Attention'}</span></span>`,
-    `<div class="dstats">${['Odometer', 'Condition', 'Inspector', 'Date'].map((l, i) => `<div class="dstat"><span>${l}</span><b>${[x.odometer != null ? K(x.odometer) + ' km' : '—', INV_COND[x.condition] || '—', esc(x.inspector || '—'), srcDate(x.date)][i]}</b></div>`).join('')}</div>
-    <table class="ichk view"><thead><tr><th>Item</th><th>Condition</th></tr></thead><tbody>${INV_ITEMS.map(([k, l, ic]) => `<tr><td>${ic}<b>${l}</b></td><td>${opt(k, x.checklist[k])}</td></tr>`).join('')}</tbody></table>
-    ${x.notes ? `<div class="hint">${esc(x.notes)}</div>` : ''}`,
-    [
-      { label: 'Close', cls: 'f-left' },
-      c ? { label: `${IC.eye} View Vehicle`, cls: 'primary', fn: async () => setTimeout(() => invView(c), 0) } : null,
-    ].filter(Boolean),
-    'wide'
-  );
-  bg.classList.add('src-m');
+  if (x) invOpenInspection(x.id);
+}
+function viewInventoryInspection() {
+  const x = ui.invIns ? invIns(ui.invIns) : null,
+    c = x ? car(x.car_id) : null;
+  if (!x || !c) {
+    setTimeout(() => (location.hash = '#/inventory-records'), 0);
+    return { title: 'Inspection Details', html: '' };
+  }
+  const s = invSrc(c),
+    ok = x.result === 'passed',
+    ch = x.checklist || {},
+    mgr = isMgr(),
+    photo = invPhoto(c, 'front'),
+    lbd = c.logbook_doc,
+    fileUrl = `api/?r=logbooks.file&car_id=${c.id}`,
+    nPh = invPhotoCount(c),
+    det = (lb, v) => `<div class="idet"><small>${lb}</small><b>${v}</b></div>`;
+  return {
+    title: 'Inspection Details',
+    badge: ` <span class="href">${esc(x.ref)}</span>`,
+    icon: IC.target,
+    crumbs: [['inventory-records', 'Inspections']],
+    crumb: esc(x.ref),
+    sub: `Read-only record of the inspection carried out on ${srcDate(x.date)}.`,
+    head: `<button type="button" class="btn" id="iPrint">${IC.dl} Download Report</button>${mgr && c.status !== 'sold' ? `<button type="button" class="btn red" id="iEdit">${IC.edit} Edit Inspection</button>` : ''}`,
+    html: `<div class="ipick has">
+        <div class="ipick-v">${photo ? `<img src="${photo.thumb}" alt="">` : `<span class="ph">${IC.car}<small>Front photo</small></span>`}<div class="ipick-n"><b>${esc(c.plate || '—')}</b><span>${esc(invName(c))}</span><small>Year: ${c.year || '—'}${c.stock_no ? ' · ' + esc(c.stock_no) : ''}</small></div></div>
+        <div class="ipick-i"><div>${IC.tag}<span>Sourcing Reference:</span>${s ? `<b class="ref">${esc(s.ref)}</b>` : '<b class="nil">—</b>'}</div><div>${IC.people}<span>Ownership:</span><b class="tag">${invOwn(c)}</b></div><div>${IC.pin}<span>Location:</span><b class="tag ${c.location === 'offsite' ? 'off' : ''}">${c.location === 'offsite' ? 'Offsite' : 'In Yard'}</b></div></div>
+        <div class="ipick-s2"><div class="ist-h red-h">${IC.list} Inspection Result</div><div class="ist-b irow"><span class="pill ${ok ? 'good' : 'orange'} big">${ok ? IC.check + ' Passed' : IC.info + ' Needs Attention'}</span><small>Inventory status<br>${invPill(invStage(c))}</small></div></div>
+      </div>
+      <div class="igrid3 idgrid">
+        <div class="panel rh">${panelH(IC.list, 'Inspection Details')}
+          ${det('Inspection Date', invWhen(x.created_at && x.created_at.slice(0, 10) === x.date ? x.created_at : x.date))}
+          ${det('Inspector', esc(x.inspector || '—'))}
+          ${det('Odometer Reading', x.odometer != null ? `${K(x.odometer)} km` : '—')}
+          ${det('Fuel Level', x.fuel_level ? invFuel(x.fuel_level) : '—')}
+          ${det('Overall Vehicle Condition', `<span class="ichip ${invTone(x.condition)}">${INV_COND[x.condition] || '—'}</span>`)}
+          <div class="idet"><small>Inspection Notes</small><div class="inotes">${x.notes ? esc(x.notes) : '<span class="muted">No notes.</span>'}</div></div>
+        </div>
+        <div class="panel rh">${panelH(IC.list, 'Inspection Checklist', `<span class="hcount">${Object.keys(ch).length} of 6 checked</span>`)}
+          <table class="ichk ro"><thead><tr><th>Item</th><th>Result</th><th>Possible values</th></tr></thead><tbody>${INV_ITEMS.map(([k, label, ic, opts]) => `<tr><td><span class="ick ${['no', 'mid'].includes(invTone(ch[k])) ? invTone(ch[k]) : 'ok'}">${['no'].includes(invTone(ch[k])) ? IC.x : IC.check}</span><b>${label}</b></td><td>${ch[k] ? invChip(k, ch[k]) : '—'}</td><td class="opts">${opts.map((o) => o[1]).join(' / ')}</td></tr>`).join('')}</tbody></table>
+          <div class="ilbdoc"><div class="ilbdoc-h"><b>Logbook Document</b><span class="pill ${ch.logbook === 'with_us' ? 'purple' : 'gray'}">Status: ${ch.logbook === 'with_us' ? 'With Us' : 'Not yet Received'}</span></div>${
+            c.logbook_file && mgr
+              ? `<div class="ilbdoc-f"><span class="ftype">${lbd && !lbd.pdf ? 'IMG' : 'PDF'}</span><div><b>${esc((lbd && lbd.name) || `Logbook_${(c.plate || '').replace(/\s+/g, '')}`)}</b><small>${lbd && lbd.pdf === false ? 'Image' : 'PDF'}${lbd && lbd.size ? ' · ' + invSize(lbd.size) : ''}</small></div><a class="btn sm" href="${fileUrl}" target="_blank" rel="noopener">${IC.eye} View</a><a class="btn sm" href="${fileUrl}" download>${IC.dl} Download</a></div>
+              <div class="ilbdoc-m">${det('Uploaded', lbd && lbd.at ? invWhen(lbd.at) : '—')}${det('Uploaded by', esc((lbd && lbd.by) || '—'))}${det('Received from', s && s.seller_name ? `${esc(s.seller_name)} (Seller)` : '—')}</div>`
+              : `<div class="muted ilbdoc-none">${ch.logbook === 'not_received' ? 'The logbook has not been received yet. Upload a copy from Edit Inspection once it arrives.' : c.logbook_file ? 'A logbook copy is on file.' : 'No logbook copy on file.'}</div>`
+          }</div>
+        </div>
+        <div class="panel rh">${panelH(IC.camera || IC.eye, 'Vehicle Photos', `<span class="hcount">${nPh} of 6</span>`)}
+          <div class="iphotos">${INV_ANGLES.map(([k, lb]) => {
+            const p = invPhoto(c, k);
+            return p
+              ? `<div class="iph"><a href="${p.url}" target="_blank" rel="noopener" aria-label="Open ${lb} photo"><img src="${p.thumb}" alt="${lb}"><span class="iph-x">${IC.eye}</span></a><span class="iph-l ok">${IC.check} ${lb}</span></div>`
+              : `<div class="iph miss"><button type="button" data-addph="${k}" ${mgr && c.status !== 'sold' ? '' : 'disabled'}>${IC.warn}<small>Not uploaded</small></button><span class="iph-l"><i></i> ${lb}</span></div>`;
+          }).join('')}</div>
+          ${nPh < 6 && mgr && c.status !== 'sold' ? `<button type="button" class="btn red-o block" id="iAddPh">${IC.plus} Add Missing Photos</button>` : ''}
+          <input type="file" id="iPh" accept="image/jpeg,image/png" multiple hidden>
+        </div>
+      </div>
+      <div class="err" id="invErr"></div>
+      <div class="src-acts plain"><button type="button" class="btn big" id="iBack">${IC.back} Back to Inspections</button><span class="grow"></span><small class="muted">Created by <b>${esc(x.created_by || '—')}</b> · ${invWhen(x.created_at)}${x.updated_at ? ` &nbsp;|&nbsp; Last updated <b>${invWhen(x.updated_at)}</b>${x.updated_by ? ' by ' + esc(x.updated_by) : ''}` : ''}</small></div>`,
+    bind: () => {
+      $('#iPrint').onclick = () => window.print();
+      $('#iBack').onclick = () => (location.hash = '#/inventory-records');
+      if ($('#iEdit')) $('#iEdit').onclick = () => invEditInspection(x);
+      const inp = $('#iPh');
+      let only = null;
+      const upload = async (files) => {
+        const free = INV_ANGLES.map(([k]) => k).filter((k) => !invPhoto(c, k)),
+          list = [...files];
+        try {
+          for (let i = 0; i < list.length; i++) {
+            const k = only || free[i];
+            if (!k) break;
+            if (list[i].size > 5 * 1048576) throw new Error(`${list[i].name} is over 5 MB.`);
+            const fd = new FormData();
+            fd.append('car_id', c.id);
+            fd.append('angle', k);
+            fd.append('file', list[i]);
+            await API.upload('inspections.photo', fd);
+            if (only) break;
+          }
+          await loadState();
+          render();
+          toast('Photos saved');
+        } catch (e) {
+          $('#invErr').textContent = e.message;
+        }
+      };
+      inp.onchange = (e) => upload(e.target.files);
+      $$('[data-addph]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            only = b.dataset.addph;
+            inp.multiple = false;
+            inp.click();
+          })
+      );
+      if ($('#iAddPh'))
+        $('#iAddPh').onclick = () => {
+          only = null;
+          inp.multiple = true;
+          inp.click();
+        };
+    },
+  };
 }

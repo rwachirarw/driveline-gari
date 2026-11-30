@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 function column_exists(string $table, string $col): bool
 {
@@ -225,6 +225,34 @@ function migrate(): void
           from_status VARCHAR(20) NULL, to_status VARCHAR(20) NOT NULL, date DATE NOT NULL, remarks VARCHAR(500) NULL,
           created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k_status_car (car_id))
           ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  }
+  if ($v < 9) {
+    // v9: Inventory update (Figma, 30 Nov 2026): reservations with a holder and an end date,
+    // details of the uploaded logbook copy, fuel level and edits on inspections
+    foreach (
+      [
+        'cars' => [
+          'reserved_for' => 'VARCHAR(120) NULL',
+          'reserved_until' => 'DATE NULL',
+          'logbook_file_name' => 'VARCHAR(160) NULL',
+          'logbook_file_size' => 'INT UNSIGNED NULL',
+          'logbook_uploaded_at' => 'DATETIME NULL',
+          'logbook_uploaded_by' => 'INT UNSIGNED NULL',
+        ],
+        'inspections' => [
+          'fuel_level' => 'VARCHAR(8) NULL',
+          'updated_by' => 'INT UNSIGNED NULL',
+          'updated_at' => 'DATETIME NULL',
+        ],
+      ]
+      as $t => $cols
+    ) {
+      foreach ($cols as $c => $def) {
+        if (!column_exists($t, $c)) {
+          db()->exec("ALTER TABLE $t ADD COLUMN $c $def");
+        }
+      }
+    }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);
 }
