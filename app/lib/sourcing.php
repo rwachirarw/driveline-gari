@@ -68,19 +68,23 @@ function sourcing_missing(array $r): array
     'engine_no' => 'engine number',
     'logbook_no' => 'logbook number',
     'color' => 'colour',
-    'seller_name' => "seller's full name",
-    'seller_id_no' => "seller's national ID",
-    'seller_phone' => "seller's phone number",
-    'arrangement' => 'payment arrangement',
     'agreement_file' => 'signed agreement',
   ];
-  if ($r['ownership'] !== 'yard') {
+  if ($r['ownership'] === 'yard') {
+    $need += [
+      'seller_name' => "seller's full name",
+      'seller_id_no' => "seller's national ID",
+      'seller_phone' => "seller's phone number",
+      'arrangement' => 'payment arrangement',
+    ];
+  } else {
     $need += [
       'owner_name' => "owner's full name",
-      'owner_id_no' => "owner's national ID or business registration",
+      'owner_id_no' => "owner's national ID",
+      'owner_phone' => "owner's phone number",
     ];
   }
-  if ($r['buyer_type']) {
+  if ($r['ownership'] === 'yard' && $r['buyer_type']) {
     $need += [
       'buyer_name' => "buyer's full name",
       'buyer_id_no' => "buyer's national ID",
@@ -96,8 +100,8 @@ function sourcing_missing(array $r): array
   if ($r['agreed_price'] === null || (float) $r['agreed_price'] <= 0) {
     $miss[] = 'agreed price';
   }
-  if ($r['deposit'] === null) {
-    $miss[] = 'deposit';
+  if ($r['ownership'] === 'yard' && $r['deposit'] === null) {
+    $miss[] = 'amount paid';
   }
   return $miss;
 }
@@ -166,8 +170,8 @@ function sourcing_to_inventory(array $r): int
     'ownership' => $r['ownership'] === 'yard' ? 'yard' : 'consignment',
     'location' => $r['location'],
     'buy_price' => $r['ownership'] === 'yard' ? $r['agreed_price'] : null,
-    'seller_name' => $r['seller_name'],
-    'seller_phone' => $r['seller_phone'],
+    'seller_name' => $r['ownership'] === 'yard' ? $r['seller_name'] : $r['owner_name'],
+    'seller_phone' => $r['ownership'] === 'yard' ? $r['seller_phone'] : $r['owner_phone'],
     'owner_id_no' => $r['owner_id_no'],
     'owner_name' => $r['owner_name'],
     'seller_amount' => $r['agreed_price'],

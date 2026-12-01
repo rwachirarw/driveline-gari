@@ -47,11 +47,20 @@ function sourcing_in(array $in): array
   if ($d['ownership'] === 'yard') {
     $d['owner_name'] = $d['owner_id_no'] = $d['owner_kra'] = $d['owner_phone'] = null;
   }
-  if (!$d['buyer_type']) {
-    $d['buyer_name'] = $d['buyer_id_no'] = $d['buyer_kra'] = $d['buyer_phone'] = null;
-  }
   foreach (['agreed_price', 'deposit', 'commission'] as $k) {
     $d[$k] = isset($in[$k]) && $in[$k] !== '' ? money_in($in, $k) : null;
+  }
+  /* Third-party (Figma, 1 Dec 2026): the yard does not buy the car, so there is no seller, buyer,
+     payment or commission; the owner is paid the agreed price after the car is sold. */
+  if ($d['ownership'] === 'third') {
+    $d['seller_name'] = $d['seller_id_no'] = $d['seller_kra'] = $d['seller_phone'] = $d['seller_address'] = null;
+    $d['buyer_type'] = null;
+    $d['deposit'] = 0.0;
+    $d['commission'] = null;
+    $d['arrangement'] = null;
+  }
+  if (!$d['buyer_type']) {
+    $d['buyer_name'] = $d['buyer_id_no'] = $d['buyer_kra'] = $d['buyer_phone'] = null;
   }
   if ($d['agreed_price'] !== null && $d['deposit'] !== null && $d['deposit'] > $d['agreed_price']) {
     fail('The deposit cannot be more than the agreed price.');
