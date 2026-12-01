@@ -155,8 +155,21 @@ return [
           'created_by' => $u['id'],
         ]);
         inspection_to_car($c, $v);
+        /* Figma (Add Inspection, 1 Dec 2026): a passed inspection marks a car waiting for inspection
+           Available; a failed one takes an Available car off sale until it is fixed and re-inspected. */
+        $status = $c['status'];
+        if ($v['result'] === 'passed' && $c['status'] === 'prep') {
+          $status = 'available';
+        } elseif ($v['result'] !== 'passed' && $c['status'] === 'available') {
+          $status = 'prep';
+        }
+        if ($status !== $c['status']) {
+          $note = 'Inspection ' . inspection_ref($id) . ($status === 'available' ? ' passed' : ': problems found');
+          update('cars', ['status' => $status, 'status_date' => $v['date'], 'status_note' => $note], 'id = ?', [$c['id']]);
+          log_car_status((int) $c['id'], $c['status'], $status, $v['date'], $note, (int) $u['id']);
+        }
         audit('inspection', 'car', (int) $c['id'], ['ref' => inspection_ref($id), 'result' => $v['result']]);
-        return ['ok' => true, 'id' => $id, 'ref' => inspection_ref($id), 'result' => $v['result']];
+        return ['ok' => true, 'id' => $id, 'ref' => inspection_ref($id), 'result' => $v['result'], 'status' => $status, 'from' => $c['status']];
       });
     },
   ],
@@ -197,13 +210,17 @@ return [
         if ($last && (int) $last['id'] === (int) $x['id']) {
           inspection_to_car($c, $v);
           // a car made Available on the strength of this inspection goes back to inspection
+          if ($v['result'] === 'passed' && $c['status'] === 'prep') {
+            update('cars', ['status' => 'available', 'status_date' => today(), 'status_note' => 'Inspection corrected: passed'], 'id = ?', [$c['id']]);
+            log_car_status((int) $c['id'], 'prep', 'available', today(), 'Inspection ' . inspection_ref((int) $x['id']) . ' corrected: passed', (int) $u['id']);
+          }
           if ($v['result'] !== 'passed' && $c['status'] === 'available') {
             update('cars', ['status' => 'prep', 'status_date' => today(), 'status_note' => 'Inspection corrected: problems found'], 'id = ?', [$c['id']]);
             log_car_status((int) $c['id'], 'available', 'prep', today(), 'Inspection ' . inspection_ref((int) $x['id']) . ' corrected: problems found', (int) $u['id']);
           }
         }
         audit('inspection_edit', 'car', (int) $c['id'], ['ref' => inspection_ref((int) $x['id']), 'result' => $v['result']]);
-        return ['ok' => true, 'id' => (int) $x['id'], 'ref' => inspection_ref((int) $x['id']), 'result' => $v['result']];
+        return ['ok' => true, 'id' => (int) $x['id'], 'ref' => inspection_ref((int) $x['id']), 'result' => $v['result'], 'before' => $x['result']];
       });
     },
   ],

@@ -1729,3 +1729,44 @@ select.tone.gray {
   flex: none;
   color: #111827;
 }
+.ilb-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin: 6px 0;
+  min-width: 0;
+}
+.ilb-file > div {
+  min-width: 0;
+}
+.ilb-file b {
+  display: block;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ilb-file small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ist-b small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.src-acts.plain > small.muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.src-acts.plain > small.muted svg {
+  width: 14px;
+  height: 14px;
+}
