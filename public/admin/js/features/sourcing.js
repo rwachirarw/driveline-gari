@@ -49,6 +49,8 @@ const srcMonth = (p) =>
   'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+p.slice(5, 7) - 1] + ' ' + p.slice(0, 4);
 /** 06 Nov 2026 (the browser's en-GB short month gives "Sept"). */
 const srcDate = (s) => (s ? `${String(s).slice(8, 10)} ${srcMonth(String(s).slice(0, 7))}` : '—');
+const srcTrans = (t) => ({ automatic: 'Automatic', manual: 'Manual', cvt: 'CVT' })[t] || t || '';
+const srcKm = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US') + ' km');
 const srcSold = () => srcList().filter((r) => ['pending', 'approved'].includes(r.status));
 
 /* ---------- the record form (Add Sourced Vehicle and Edit Sourcing Record) ---------- */
@@ -100,6 +102,8 @@ const SRC_REQUIRED = {
   logbook_no: 'log book number',
   ownership: 'ownership',
   location: 'vehicle location',
+  year: 'year of manufacture',
+  mileage: 'mileage',
   sourcing_date: 'sourcing date',
   agreed_price: 'agreed price',
 };
@@ -158,10 +162,11 @@ function srcFieldsHTML(f, edit) {
       ${inp('chassis', 'Chassis Number', 'Enter chassis number', 'autocapitalize="characters"')}
       ${inp('engine_no', 'Engine No.', 'Enter engine number', 'autocapitalize="characters"')}
       ${inp('logbook_no', 'Log Book No.', 'Enter log book number', 'autocapitalize="characters"')}
-      ${radios('ownership', 'Ownership', [['yard', 'Yard Owned'], ['third', 'Third-Party']])}
+      ${sel('year', 'Year of Manufacture', yrs, 'Select year')}
       ${radios('location', 'Vehicle Location', [['yard', 'In Yard'], ['offsite', 'Offsite']])}
-      ${sel('year', 'Year of Manufacture', yrs, 'Select year', false)}
+      <label class="sf" data-k="mileage">${lab('mileage', 'Mileage (km)')}<span class="kes km"><input name="mileage" inputmode="numeric" value="${d.mileage != null && d.mileage !== '' ? esc(K(d.mileage).replace(/\.00$/, '')) : ''}" placeholder="e.g. 85,000"><b>km</b></span></label>
       <label class="sf" data-k="sourcing_date">${lab('sourcing_date', 'Sourcing Date')}<input type="date" name="sourcing_date" value="${esc(d.sourcing_date || S().today)}" max="${S().today}"></label>
+      ${sel('transmission', 'Transmission', (S().sourcing_transmissions || ['automatic', 'manual', 'cvt']).map((t) => [t, srcTrans(t)]), 'Select transmission', false)}
     </div>
     <datalist id="srcColours">${COLOURS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
     ${
@@ -220,6 +225,7 @@ function srcCollect(root, f) {
     if (el.type === 'file') return;
     let v = el.value.trim();
     if (['agreed_price', 'deposit', 'commission'].includes(el.name)) v = srcMoney(v);
+    if (el.name === 'mileage') v = v.replace(/\D/g, '');
     if (
       [
         'plate',
@@ -297,6 +303,8 @@ function srcPayload(f) {
     'make',
     'model',
     'year',
+    'mileage',
+    'transmission',
     'color',
     'chassis',
     'engine_no',
@@ -423,7 +431,7 @@ function srcTypeHTML(f) {
   return `<div class="panel stype"><h3 class="stype-q">What kind of sourcing is this?${srcReq}</h3><p class="muted">Pick one. The form for that type opens below, and you can change it later.</p>
     <div class="stype-g">${Object.entries(SRC_TYPES)
       .map(
-        ([k, x]) => `<label class="stype-c ${k}${sel === k ? ' on' : ''}"><input type="radio" name="stype" value="${k}" ${sel === k ? 'checked' : ''}>
+        ([k, x]) => `<label class="stype-c ${k}${sel === k ? ' on' : ''}"><input type="radio" name="stype" value="${k}" ${sel === k ? 'checked' : ''}><i class="stype-tag">Selected</i>
       <span class="stype-ic">${IC.car}<i>${k === 'yard' ? 'KES' : IC.user}</i></span><b>${x.t}</b><em>${x.s}</em>
       <small>You’ll fill in</small><ul>${x.items.map((t) => `<li>${IC.check} ${t}</li>`).join('')}</ul></label>`
       )
@@ -463,17 +471,20 @@ function srcReviewHTML(f) {
       ['Make', d.make],
       ['Model', d.model],
       ['Colour', d.color],
+      ['Year of Manufacture', d.year],
+      ['Mileage', srcKm(d.mileage)],
+      ['Transmission', srcTrans(d.transmission)],
       ['Chassis Number', d.chassis],
       ['Engine No.', d.engine_no],
       ['Log Book No.', d.logbook_no],
-      d.year ? ['Year', d.year] : null,
       ['Vehicle Location', srcLoc(d)],
-      ['Status', 'Pending Inventory'],
+      ['Status', 'Pending Inspection', 'o'],
       ['Sourcing Date', srcDate(d.sourcing_date)],
     ])
   );
   const parties = third
-    ? box(IC.user, 'Owner Details', 'fs-own', rows([['Full Name', d.owner_name], ['National ID', d.owner_id_no], ['KRA PIN', d.owner_kra], ['Phone Number', d.owner_phone]]))
+    ? `${box(IC.user, 'Owner Details', 'fs-own', rows([['Full Name', d.owner_name], ['National ID', d.owner_id_no], ['KRA PIN', d.owner_kra], ['Phone Number', d.owner_phone]]))}
+       <div class="tp-box">${IC.info}<div><b>Third-party car, not bought by the yard</b><span>No payment is recorded now. ${esc(d.owner_name || 'The owner')} is paid the agreed price after the car is sold. The logbook stays with the owner until the sale, unless agreed otherwise.</span></div></div>`
     : `${box(IC.user, 'Seller / Supplier Details', 'fs-sel', rows([['Full Name', d.seller_name], ['National ID', d.seller_id_no], ['KRA PIN', d.seller_kra], ['Phone Number', d.seller_phone]]))}
        ${box(IC.user, 'Buyer Details', 'fs-buy', rows([['Buyer Type', d.buyer_type === 'owner' ? 'Business Owner' : 'Yard Staff'], ['Full Name', d.buyer_name], ['National ID', d.buyer_id_no], ['KRA PIN', d.buyer_kra], ['Phone Number', d.buyer_phone]]))}`;
   const terms = box(
@@ -482,7 +493,7 @@ function srcReviewHTML(f) {
     'fs-terms',
     `<div class="rterms"><div>${
       third
-        ? rows([['Agreed Price (to owner)', srcKES(d.agreed_price)], ['Paid to owner', 'After the car is sold']])
+        ? `<div class="tp-price"><small>Agreed Price (to owner)</small><b>${esc(srcKES(d.agreed_price))}</b><span>Paid to ${esc(d.owner_name || 'the owner')} once the car is sold</span></div><p class="muted tp-note">Anything the car sells for above this is the yard’s income.</p>`
         : rows([
             ['Agreed Price', srcKES(d.agreed_price)],
             ['Amount Paid', srcKES(d.deposit), 'g'],
@@ -490,7 +501,7 @@ function srcReviewHTML(f) {
             ['Commission', num(d.commission) ? KES(d.commission) : ''],
             ['Payment Arrangement', d.arrangement],
           ])
-    }</div><div>${fileBox}<div class="safter"><b>After saving</b><span>${after}</span></div></div></div>`,
+    }</div><div>${fileBox}${third ? `<p class="muted tp-sig">Signed by ${esc(d.owner_name || 'the owner')} and ${esc(App.me?.name || 'you')} · ${esc(srcDate(d.sourcing_date))}</p>` : ''}<div class="safter"><b>After saving</b><span>${after}</span></div></div></div>`,
     'wide'
   );
   return `<div class="panel rpanel"><h3 class="rpanel-h">${IC.list} Review Details</h3>
@@ -505,8 +516,8 @@ function viewSourcingAdd() {
     title: 'Add Sourced Vehicle',
     icon: IC.target,
     badge: review || f.id ? `<span class="pill draft-b">Draft${f.id ? ` · SRC-${String(f.id).padStart(4, '0')}` : ''}</span>` : '',
-    sub: step === 0 ? 'Start by choosing how the yard is getting this car.' : review ? 'Review the captured details before saving.' : 'Fill in the details below to register a sourced vehicle.',
-    head: review ? `<span class="stype-pill ${third ? 'third' : ''}"><i></i>Sourcing type: ${third ? 'Third-Party' : 'Yard Owned'}<a href="#" id="srcType">Change</a></span>` : '',
+    sub: step === 0 ? 'Start by choosing how the yard is getting this car.' : review ? 'Review the captured details before saving.' : `Fill in the details below to register a ${third ? 'third-party' : 'yard-owned'} vehicle.`,
+    head: step > 0 ? `<span class="stype-pill ${third ? 'third' : ''}"><i></i>Sourcing type: ${third ? 'Third-Party' : 'Yard Owned'}<a href="#" id="srcType">Change</a></span>` : '',
     html: `<form id="srcF" class="srcw" autocomplete="off" novalidate>
       ${f.d.reject_reason ? `<div class="hint warn">Not approved: ${esc(f.d.reject_reason)}. Correct the details and save again.</div>` : ''}
       ${
@@ -515,12 +526,12 @@ function viewSourcingAdd() {
           : review
             ? srcReviewHTML(f)
             : `<div class="panel spanel">${srcFieldsHTML(f)}
-        <div class="src-acts in"><span class="muted req-n">${srcReq} Required fields</span><span class="grow"></span><button type="button" class="btn big" id="srcCancel">Cancel</button><button type="button" class="btn big" id="srcDraft">${IC.save} Save as Draft</button><button type="button" class="btn red big" id="srcNext">${IC.check} Save Vehicle</button></div></div>`
+        <div class="src-acts in"><span class="muted req-n">${srcReq} Required fields</span><span class="grow"></span><button type="button" class="btn big" id="srcCancel">Cancel</button><button type="button" class="btn big" id="srcDraft">${IC.save} Save as Draft</button><button type="button" class="btn red big" id="srcNext">Review Details ${IC.chevR}</button></div></div>`
       }
       <div class="err" id="srcErr"></div>
       ${
         step === 0
-          ? `<div class="src-acts plain"><span class="grow"></span><small class="muted" id="srcPickN">${f.d.ownership ? '' : 'Select a sourcing type to continue'}</small><button type="button" class="btn big" id="srcCancel">Cancel</button><button type="button" class="btn red big" id="srcCont" ${f.d.ownership ? '' : 'disabled'}>Continue ${IC.chevR}</button></div>`
+          ? `<div class="src-acts plain"><span class="grow"></span><small class="muted" id="srcPickN">${f.d.ownership ? '' : 'Select a sourcing type to continue'}</small><button type="button" class="btn big" id="srcCancel">Cancel</button><button type="button" class="btn red big" id="srcCont" ${f.d.ownership ? '' : 'disabled'}>${f.d.ownership ? `Continue as ${SRC_TYPES[f.d.ownership].t}` : 'Continue'} ${IC.chevR}</button></div>`
           : review
             ? `<div class="src-acts plain"><button type="button" class="btn big" id="srcBack">${IC.back} Back</button><span class="grow"></span><button type="button" class="btn big" id="srcDraft">Save as Draft</button><button type="button" class="btn red big" id="srcSave">${IC.check} Save Vehicle</button></div>`
             : ''
@@ -552,6 +563,7 @@ function bindSourcingAdd() {
           f.d.ownership = r.value;
           $$('.stype-c').forEach((c) => c.classList.toggle('on', c.contains(r)));
           $('#srcCont').disabled = false;
+          $('#srcCont').innerHTML = `Continue as ${SRC_TYPES[r.value].t} ${IC.chevR}`;
           $('#srcPickN').textContent = '';
         })
     );
@@ -593,13 +605,13 @@ function bindSourcingAdd() {
       render();
       window.scrollTo(0, 0);
     };
+  }
+  if ($('#srcType'))
     $('#srcType').onclick = (e) => {
       e.preventDefault();
-      f.step = 0;
-      render();
-      window.scrollTo(0, 0);
+      collect();
+      srcChangeType(f);
     };
-  }
   $('#srcDraft').onclick = async (e) => {
     collect();
     if (!String(f.d.plate || '').trim()) return err('Enter the registration number before saving a draft.');
@@ -634,6 +646,43 @@ function bindSourcingAdd() {
       }
     };
 }
+/** "Change sourcing type?": says what is kept and what is cleared before switching. */
+const SRC_KEEP = ['Vehicle details', 'Sourcing date', 'Vehicle location'];
+const SRC_CLEAR = {
+  yard: (d) => [`Seller details${d.seller_name ? ` (${d.seller_name})` : ''}`, `Buyer details${d.buyer_name ? ` (${d.buyer_name})` : ''}`, 'Price, amount paid, balance', 'Sourcing agreement file'],
+  third: (d) => [`Owner details${d.owner_name ? ` (${d.owner_name})` : ''}`, 'Agreed price', 'Owner agreement file'],
+};
+function srcChangeType(f) {
+  const d = f.d,
+    from = d.ownership || 'yard',
+    to = from === 'yard' ? 'third' : 'yard',
+    keys = from === 'yard' ? ['seller_name', 'seller_id_no', 'seller_phone', 'buyer_name', 'agreed_price', 'deposit', 'arrangement'] : ['owner_name', 'owner_id_no', 'owner_phone', 'agreed_price'],
+    hasData = keys.some((k) => String(d[k] ?? '').trim()) || f.file || f.onFile,
+    go = () => {
+      d.ownership = to;
+      if (from === 'yard') ['seller_name', 'seller_id_no', 'seller_kra', 'seller_phone', 'buyer_name', 'buyer_id_no', 'buyer_kra', 'buyer_phone', 'deposit', 'commission', 'arrangement'].forEach((k) => (d[k] = ''));
+      else ['owner_name', 'owner_id_no', 'owner_kra', 'owner_phone'].forEach((k) => (d[k] = ''));
+      d.agreed_price = '';
+      f.file = null;
+      f.step = 1;
+      render();
+      window.scrollTo(0, 0);
+    };
+  if (!hasData) return go();
+  const li = (list, ic) => list.map((t) => `<li>${ic} ${esc(t)}</li>`).join('');
+  modal(
+    '',
+    `<div class="chg-t"><div class="chg-ic">${IC.warn || IC.info}</div><h2>Change sourcing type?</h2>
+      <p>You are switching from ${SRC_TYPES[from].t} to ${SRC_TYPES[to].t}.</p>
+      <div class="chg-g"><div class="kept"><b>Kept</b><ul>${li(SRC_KEEP, IC.check)}</ul></div><div class="cleared"><b>Cleared</b><ul>${li(SRC_CLEAR[from](d), '×')}</ul></div></div>
+      <small class="muted">You will fill in the ${to === 'third' ? 'owner details and agreed price' : 'seller, buyer and payment details'} next.</small></div>`,
+    [
+      { label: `Keep ${SRC_TYPES[from].t}`, cls: 'f-left' },
+      { label: `Switch to ${SRC_TYPES[to].t}`, cls: 'primary red', fn: async () => setTimeout(go, 0) },
+    ],
+    'done-m chg-m'
+  );
+}
 /** The confirmation window with the reference (BP-001 step 12). */
 function srcDone(title, sub, rows, note, actions) {
   const bg = modal(
@@ -648,51 +697,57 @@ function srcDone(title, sub, rows, note, actions) {
 }
 function srcSuccess(r, d) {
   const ok = r.status === 'approved',
-    rec = srcList().find((x) => x.ref === r.ref);
-  srcDone(
-    ok ? 'Vehicle Registered Successfully!' : 'Sent for Approval',
-    ok
-      ? 'The sourced vehicle has been saved and linked to the inventory.'
-      : 'The sourced vehicle has been saved and sent to the owner for approval.',
+    rec = srcList().find((x) => x.ref === r.ref) || {},
+    third = d.ownership === 'third',
+    paid = num(d.deposit),
+    bal = Math.max(0, num(d.agreed_price) - paid),
+    who = third ? d.owner_name : d.seller_name,
+    due = rec.due_date ? ` is due by ${srcDate(rec.due_date)}` : ' is tracked until paid',
+    row = (ic, l, v) => `<div>${ic}<span>${l}</span><b>${v}</b></div>`;
+  const note = !ok
+    ? 'The record has been sent to the owner for approval. The car joins the inventory once it is approved.'
+    : third
+      ? `No payment was recorded. ${esc(who || 'The owner')} is paid ${esc(KES(d.agreed_price))} when the car is sold. It is now in inventory, waiting for inspection.`
+      : `The car is now in inventory, waiting for inspection.${bal ? ` The ${esc(KES(bal))} balance to ${esc(who || 'the seller')}${esc(due)}.` : ''}`;
+  modal(
+    '',
+    `<div class="done"><div class="done-ic">${IC.check}</div><h2>${ok ? 'Vehicle Saved Successfully!' : 'Sent for Approval'}</h2><p>${esc(d.plate || 'The vehicle')} has been added to Sourcing Records.</p>
+      <div class="done-rows">
+        ${row(IC.tag, 'Sourcing No.:', `<span class="ref">${esc(r.ref)}</span>`)}
+        ${row(IC.car, 'Vehicle:', `${esc(d.plate || '')} · ${esc(srcVehicle(d))}`)}
+        ${row(IC.garage || IC.car, 'Sourcing Type:', srcOwnPill(d))}
+        ${row(IC.user, third ? 'Owner:' : 'Seller:', esc(who || '—'))}
+        ${
+          third
+            ? row(IC.tag, 'Agreed Price:', `${esc(KES(d.agreed_price))} <small class="muted">after sale</small>`)
+            : row(IC.tag, 'Paid / Balance:', `<span class="g">${esc(KES(paid))}</span>${bal ? ` <small class="r">· ${esc(srcShort(bal))} due</small>` : ''}`)
+        }
+        ${row(IC.check, 'Vehicle Status:', ok ? '<span class="pill warn">Pending Inspection</span>' : '<span class="pill warn">Pending Approval</span>')}
+      </div>
+      <div class="done-note">${IC.info}<span>${note}</span></div></div>`,
     [
-      [IC.tag, 'Sourcing Reference:', r.ref, true],
-      [IC.car, 'Registration Number:', d.plate],
-      [IC.car, 'Make / Model:', srcVehicle(d)],
-      [IC.people, 'Ownership:', srcOwn(d)],
-      [IC.pin, 'Location:', srcLoc(d)],
-    ],
-    ok
-      ? 'The vehicle has been added to the Inventory module and is now ready for inspection and management.'
-      : 'The vehicle joins the Inventory module once the owner approves the record.',
-    [
-      ok && r.car_id && car(r.car_id)
-        ? { label: `${IC.eye} View Vehicle`, fn: async () => setTimeout(() => carModal(car(r.car_id)), 0) }
-        : rec
-          ? { label: `${IC.eye} View Record`, fn: async () => setTimeout(() => srcModal(rec), 0) }
-          : null,
+      rec.id ? { label: `${IC.eye} View Record`, fn: async () => setTimeout(() => srcModal(srcList().find((x) => x.id === rec.id)), 0) } : null,
       {
-        label: `${IC.plus} Add Another Vehicle`,
+        label: `${IC.plus} Add Another`,
         fn: async () => {
           ui.src = null;
           location.hash = '#/sourcing-add';
           render();
         },
       },
-      ok
-        ? {
-            label: `${IC.car} Go to Inventory`,
-            cls: 'primary',
-            fn: async () => (location.hash = '#/inventory'),
-          }
-        : {
-            label: `${IC.list} Back to Records`,
-            cls: 'primary',
-            fn: async () => (location.hash = '#/sourcing-records'),
-          },
-    ].filter(Boolean)
+      ok && r.car_id
+        ? { label: `${IC.check} Inspect Vehicle Now`, cls: 'primary red', fn: async () => invGo('inventory-inspect', r.car_id) }
+        : { label: `${IC.list} Back to Records`, cls: 'primary', fn: async () => (location.hash = '#/sourcing-records') },
+    ].filter(Boolean),
+    'done-m'
   );
-  if (location.hash !== '#/sourcing-records' && !ok) location.hash = '#/sourcing-records';
+  if (location.hash !== '#/sourcing-records') location.hash = '#/sourcing-records';
 }
+/** 2,900,000 -> 2.9M */
+const srcShort = (v) => {
+  v = num(v);
+  return v >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? +(v / 1e3).toFixed(1) + 'K' : String(v);
+};
 
 /* ---------- Sourcing Dashboard ---------- */
 const SRC_PERIODS = {
@@ -856,15 +911,59 @@ function srcReport(list, label) {
 }
 
 /* ---------- Sourcing Records ---------- */
+/* What the records list shows as the status: the car's own stage once it is in the inventory
+   (Pending Inspection, Available, Reserved, Sold), otherwise where the record is. */
+function srcKey(r) {
+  if (r.status === 'void') return 'void';
+  if (r.status === 'draft' || r.status === 'rejected') return r.status;
+  if (r.status === 'pending') return 'approval';
+  const c = r.car_id ? car(r.car_id) : null;
+  if (c) return invStage(c);
+  return r.car_status === 'sold' ? 'sold' : 'pending';
+}
+const SRC_KEYS = {
+  pending: 'Pending Inspection',
+  attention: 'Needs Attention',
+  available: 'Available',
+  reserved: 'Reserved',
+  sold: 'Sold',
+  approval: 'Pending Approval',
+  draft: 'Draft',
+  rejected: 'Not approved',
+  void: 'Voided',
+};
+function srcStatusPill(r) {
+  const k = srcKey(r);
+  if (INV_STAGE[k]) return invPill(k);
+  const cls = { approval: 'warn', draft: 'gray', rejected: 'bad', void: 'gray' }[k] || 'gray';
+  return `<span class="pill ${cls}">${SRC_KEYS[k]}</span>`;
+}
+const srcOverdue = (r) => r.due_date && r.owed > 0 && r.due_date < S().today;
+/** The small line under the price in the list. */
+function srcPriceSub(r) {
+  if (r.ownership === 'third')
+    return r.payments > 0 && !r.owed ? '<small class="g">Owner paid</small>' : '<small class="muted">To owner after sale</small>';
+  if (r.agreed_price == null) return '';
+  if (!r.owed) return '<small class="g">Paid in full</small>';
+  return srcOverdue(r) ? `<small class="r">Overdue · ${K(r.owed).replace(/\.00$/, '')}</small>` : `<small class="muted">Balance · ${K(r.owed).replace(/\.00$/, '')}</small>`;
+}
+/** Why a record cannot be voided, or '' when it can. */
+function srcVoidBlock(r) {
+  if (r.status === 'void') return 'Already voided';
+  if (srcKey(r) === 'sold') return 'Car sold: it cannot be voided';
+  if (r.payments > 0 || (r.ownership === 'yard' && r.status !== 'draft' && num(r.deposit) > 0)) return 'Has payments: reverse them first';
+  return '';
+}
 const SRC_PER_PAGE = 10;
 function srcFilter() {
   const F = ui.srcF || {},
     qq = (F.q || '').toLowerCase().trim();
   return srcList().filter(
     (r) =>
+      (F.st === 'void' ? r.status === 'void' : r.status !== 'void') &&
       (!F.own || r.ownership === F.own) &&
       (!F.loc || r.location === F.loc) &&
-      (!F.st || srcStage(r) === F.st) &&
+      (!F.st || F.st === 'void' || srcKey(r) === F.st) &&
       (!F.from || (r.sourcing_date || '') >= F.from) &&
       (!F.to || (r.sourcing_date || '') <= F.to) &&
       (!qq ||
@@ -876,8 +975,8 @@ function srcFilter() {
 }
 function viewSourcingRecords() {
   const F = ui.srcF || {},
-    sold = srcSold(),
-    n = (s) => sold.filter((r) => srcStage(r) === s).length,
+    live = srcList().filter((r) => r.status !== 'void'),
+    n = (...k) => live.filter((r) => k.includes(srcKey(r))).length,
     list = srcFilter(),
     pages = Math.max(1, Math.ceil(list.length / SRC_PER_PAGE)),
     page = Math.min(ui.srcPage || 1, pages),
@@ -892,34 +991,33 @@ function viewSourcingRecords() {
     sub: 'View, search and manage all vehicle sourcing transactions.',
     head: `<a class="btn red" href="#/sourcing-add" id="srcNew">${IC.plus} Add Sourced Vehicle</a>`,
     html: `<div class="stiles t4">
-        ${tileF('s-red', IC.car, 'Total Records', sold.length)}
-        ${tileF('s-green', IC.check, 'Registered', n('registered'))}
-        ${tileF('s-amber', IC.clock, 'Pending Inventory', n('pending'))}
-        ${tileF('s-blue', IC.clipCheck, 'Closed / Sold', n('closed'))}
+        ${tileF('s-red', IC.car, 'Total Records', live.length)}
+        ${tileF('s-amber', IC.clock, 'Pending Inspection', n('pending', 'attention'))}
+        ${tileF('s-green', IC.check, 'In Stock', n('available', 'reserved'))}
+        ${tileF('s-blue', IC.clipCheck, 'Sold', n('sold'))}
       </div>
       <form class="panel sfilters" id="srcFl">
-        <label class="ff q"><span>Search</span><span class="qbox">${IC.search}<input type="search" id="fQ" value="${esc(F.q || '')}" placeholder="Search by ref, reg. no., make or seller…"></span></label>
-        ${sel('fOwn', 'Ownership', [['yard', 'Yard-Owned'], ['third', 'Third-Party']], F.own)}
+        <label class="ff q"><span>Search</span><span class="qbox">${IC.search}<input type="search" id="fQ" value="${esc(F.q || '')}" placeholder="Ref, reg. no., make, seller or owner…"></span></label>
+        ${sel('fOwn', 'Sourcing Type', [['yard', 'Yard Owned'], ['third', 'Third-Party']], F.own)}
         ${sel('fLoc', 'Location', [['yard', 'In Yard'], ['offsite', 'Offsite']], F.loc)}
-        ${sel('fSt', 'Status', Object.entries(SRC_STAGE).map(([k, [l]]) => [k, l]), F.st)}
+        ${sel('fSt', 'Status', Object.entries(SRC_KEYS), F.st)}
         <label class="ff"><span>Date From</span><input type="date" id="fFrom" value="${esc(F.from || '')}"></label>
         <label class="ff"><span>Date To</span><input type="date" id="fTo" value="${esc(F.to || '')}"></label>
         <div class="ff-b"><button class="btn red">${IC.search} Search</button><button type="button" class="btn" id="fReset">${IC.refresh} Reset</button></div>
       </form>
-      <div class="panel">${panelH(IC.car, 'Sourcing Records', `<span class="muted">${pl(list.length, 'record')}</span>`)}
+      <div class="panel">${panelH(IC.car, 'Sourcing Records', `<span class="muted">${pl(list.length, 'record')}${F.st === 'void' ? '' : ' · voided records hidden'}</span>`)}
         ${
           shown.length
-            ? `<div class="tbl-wrap"><table class="tbl srct"><thead><tr><th>Sourcing Ref</th><th>Vehicle</th><th>Seller / Owner</th><th>Ownership</th><th>Location</th><th>Amount (KES)</th><th>Status</th><th>Date</th><th class="c">Actions</th></tr></thead><tbody>${shown
+            ? `<div class="tbl-wrap"><table class="tbl srct"><thead><tr><th>Sourcing Ref</th><th>Vehicle</th><th>Seller / Owner</th><th>Type</th><th>Price (KES)</th><th>Status</th><th>Date</th><th class="c">Actions</th></tr></thead><tbody>${shown
                 .map((r) => {
-                  const who = r.ownership === 'third' && r.owner_name ? [r.owner_name, r.owner_phone] : [r.seller_name, r.seller_phone],
-                    del = ['draft', 'rejected'].includes(r.status);
-                  return `<tr><td class="nw"><a href="#" class="sref" data-view="${r.id}">${esc(r.ref)}</a><div class="muted">${esc(r.plate || '—')}</div></td>
-                  <td><span class="vcell"><i>${IC.car}</i><b>${esc(srcVehicle(r))}</b></span></td>
+                  const who = r.ownership === 'third' ? [r.owner_name, r.owner_phone] : [r.seller_name, r.seller_phone];
+                  return `<tr class="${r.status === 'void' ? 'voided' : ''}"><td class="nw"><a href="#" class="sref" data-view="${r.id}">${esc(r.ref)}</a><div class="muted">${esc(r.plate || '—')}</div></td>
+                  <td><span class="vcell"><i>${IC.car}</i><span><b>${esc(srcVehicle(r))}</b><small class="loc ${r.location === 'offsite' ? 'o' : ''}">${IC.pin}${srcLoc(r)}</small></span></span></td>
                   <td><b>${esc(who[0] || '—')}</b><div class="muted">${esc(who[1] || '')}</div></td>
-                  <td>${srcOwnPill(r)}</td><td>${srcLocPill(r)}</td>
-                  <td class="nw"><b class="num">${r.agreed_price != null ? K(r.agreed_price) : '—'}</b>${r.balance ? `<div class="muted">Bal. ${K(r.balance)}</div>` : ''}</td>
-                  <td>${sourcingPill(r)}</td><td class="nw">${srcDate(r.sourcing_date)}</td>
-                  <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${r.id}" title="View" aria-label="View ${esc(r.ref)}">${IC.eye}</button><button type="button" class="ib" data-edit-src="${r.id}" title="Edit" aria-label="Edit ${esc(r.ref)}">${IC.edit}</button><button type="button" class="ib del" data-del="${r.id}" ${del ? '' : 'disabled'} title="${del ? 'Delete' : 'Saved records cannot be deleted'}" aria-label="Delete ${esc(r.ref)}">${IC.trash}</button></span></td></tr>`;
+                  <td>${srcOwnPill(r)}</td>
+                  <td class="nw"><b class="num">${r.agreed_price != null ? K(r.agreed_price).replace(/\.00$/, '') : '—'}</b><div>${srcPriceSub(r)}</div></td>
+                  <td>${srcStatusPill(r)}</td><td class="nw">${srcDate(r.sourcing_date)}</td>
+                  <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${r.id}" title="View" aria-label="View ${esc(r.ref)}">${IC.eye}</button>${r.status === 'void' ? '' : `<button type="button" class="ib" data-edit-src="${r.id}" title="Edit" aria-label="Edit ${esc(r.ref)}">${IC.edit}</button><button type="button" class="ib" data-more="${r.id}" title="More" aria-label="More actions for ${esc(r.ref)}">⋯</button>`}</span></td></tr>`;
                 })
                 .join('')}</tbody></table></div>`
             : `<div class="empty">${srcList().length ? 'No records match these filters.' : 'No sourcing records yet. Use <b>Add Sourced Vehicle</b> to register the first one.'}</div>`
@@ -965,71 +1063,193 @@ function srcPager(total, page, pages) {
   return `<div class="spager"><span>Showing <b>${(page - 1) * SRC_PER_PAGE + 1} – ${Math.min(total, page * SRC_PER_PAGE)}</b> of <b>${total}</b> records</span><div class="pg">
     <button type="button" data-pg="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Previous page">${IC.chevL}</button>${nums.map((p) => (p === '…' ? '<span>…</span>' : `<button type="button" data-pg="${p}" class="${p === page ? 'on' : ''}">${p}</button>`)).join('')}<button type="button" data-pg="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="Next page">${IC.chevR}</button></div></div>`;
 }
+const srcRec = (id) => srcList().find((r) => r.id === +id);
+/** Record a payment to the seller (or the owner after a third-party sale). */
+function srcPay(r) {
+  const c = r && r.car_id ? car(r.car_id) : null;
+  if (!c) return toast('The car is not in the inventory yet, so payments cannot be recorded.');
+  payoutModal(c);
+}
+/** The "⋯" menu on a row. */
+function srcMore(btn, r) {
+  $$('.smenu').forEach((m) => m.remove());
+  const block = srcVoidBlock(r),
+    canPay = r.car_id && car(r.car_id) && r.owed > 0 && (r.ownership === 'yard' || srcKey(r) === 'sold'),
+    m = document.createElement('div');
+  m.className = 'smenu';
+  m.innerHTML = `${canPay ? `<button type="button" data-a="pay">${IC.plus} Record Payment to ${r.ownership === 'yard' ? 'Seller' : 'Owner'}</button>` : ''}
+    <button type="button" data-a="print">${IC.print} Print Record</button>
+    ${['draft', 'rejected'].includes(r.status) ? `<button type="button" data-a="del" class="r">${IC.trash} Delete Draft</button>` : `<button type="button" data-a="void" class="r" ${block || !isManagerUp() ? 'disabled' : ''}>${IC.x} Void Record${block ? `<small>${esc(block)}</small>` : ''}</button>`}`;
+  document.body.appendChild(m);
+  const b = btn.getBoundingClientRect();
+  m.style.top = b.bottom + window.scrollY + 4 + 'px';
+  m.style.left = Math.max(8, b.right + window.scrollX - 230) + 'px';
+  const off = (e) => {
+    if (!m.contains(e.target)) {
+      m.remove();
+      document.removeEventListener('mousedown', off);
+    }
+  };
+  setTimeout(() => document.addEventListener('mousedown', off), 0);
+  m.onclick = (e) => {
+    const a = e.target.closest('[data-a]');
+    if (!a || a.disabled) return;
+    m.remove();
+    const k = a.dataset.a;
+    if (k === 'pay') srcPay(r);
+    if (k === 'print') srcPrint(r);
+    if (k === 'void') srcVoid(r);
+    if (k === 'del')
+      confirmBox('Delete this draft?', `Delete ${esc(r.ref)} (${esc(srcVehicle(r))} ${esc(r.plate || '')})? The activity log keeps a note of it.`, 'Delete', async () => {
+        await API.post('sourcing.delete', { id: r.id });
+        await refresh('Draft deleted');
+      });
+  };
+}
+const isManagerUp = () => ['owner', 'manager'].includes(App.me?.role);
 function bindSrcRows() {
-  const rec = (id) => srcList().find((r) => r.id === +id);
   $$('[data-view]').forEach(
     (b) =>
       (b.onclick = (e) => {
         e.preventDefault();
-        srcModal(rec(b.dataset.view));
+        srcModal(srcRec(b.dataset.view));
       })
   );
-  $$('[data-edit-src]').forEach((b) => (b.onclick = () => srcEdit(rec(b.dataset.editSrc))));
-  $$('[data-del]').forEach(
+  $$('[data-edit-src]').forEach((b) => (b.onclick = () => srcEdit(srcRec(b.dataset.editSrc))));
+  $$('[data-more]').forEach(
     (b) =>
-      (b.onclick = () => {
-        const r = rec(b.dataset.del);
-        confirmBox(
-          'Delete this record?',
-          `Delete ${esc(r.ref)} (${esc(srcVehicle(r))} ${esc(r.plate || '')})? It is removed from the list; the activity log keeps a note of it.`,
-          'Delete',
-          async () => {
-            await API.post('sourcing.delete', { id: r.id });
-            await refresh('Record deleted');
-          }
-        );
+      (b.onclick = (e) => {
+        e.stopPropagation();
+        srcMore(b, srcRec(b.dataset.more));
       })
   );
 }
 
-/* ---------- Sourcing Record Details ---------- */
+/* ---------- Void a record (Figma 04, frame 05) ---------- */
+function srcVoid(r) {
+  const block = srcVoidBlock(r);
+  if (block) return toast(block);
+  const reasons = S().sourcing_void_reasons || ['Entered by mistake', 'Duplicate record', 'Owner withdrew the car', 'Deal cancelled', 'Other'],
+    c = r.car_id ? car(r.car_id) : null,
+    who = r.ownership === 'third' ? r.owner_name : r.seller_name;
+  const bg = modal(
+    '',
+    `<div class="void-t"><div class="void-ic">${IC.x}</div><h2>Void this sourcing record?</h2>
+      <p class="muted">${esc(r.ref)} · ${esc(srcVehicle(r))} · ${esc(r.plate || '')}${who ? ' · ' + esc(who) : ''}</p></div>
+      <div class="void-what"><b>What happens</b><ul>
+        <li>The record is marked Voided and hidden from lists and reports.</li>
+        <li>It stays in the record history and can no longer be edited.</li>
+        ${c ? `<li>${esc(r.plate || 'The car')} is removed from the inventory (${esc(c.stock_no || '')}).</li>` : ''}
+      </ul></div>
+      <label class="field"><span>Reason ${srcReq}</span><select id="vR"><option value="">Select a reason</option>${reasons.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field"><span>Notes <small class="muted">(optional)</small></span><textarea id="vN" rows="2" maxlength="500" placeholder="Add any detail that explains the void"></textarea></label>
+      <label class="field"><span>Type VOID to confirm ${srcReq}</span><input id="vC" autocomplete="off" placeholder="VOID"></label>
+      <div class="hint warn">${IC.info} Only managers can void records. A record with payments to a seller or owner can’t be voided: reverse the payment first.</div>`,
+    [
+      { label: 'Cancel', cls: 'f-left' },
+      {
+        label: `${IC.x} Void Record`,
+        cls: 'primary red',
+        fn: async (bg) => {
+          const reason = $('#vR', bg).value,
+            confirm = $('#vC', bg).value.trim();
+          if (!reason) throw new Error('Choose the reason for voiding.');
+          if (confirm !== 'VOID') throw new Error('Type VOID in capitals to confirm.');
+          await API.post('sourcing.void', { id: r.id, reason, note: $('#vN', bg).value.trim(), confirm });
+          await refresh(`${r.ref} voided`);
+        },
+      },
+    ],
+    'done-m void-m'
+  );
+  $('#vR', bg).focus();
+}
+
+/* ---------- Sourcing Record Details (Figma 04, frames 03 and 04) ---------- */
+function srcPayments(r) {
+  const c = r.car_id ? car(r.car_id) : null,
+    list = (c && c.payouts ? c.payouts : []).filter((x) => x.approval !== 'rejected').map((x) => ({ ...x }));
+  if (r.ownership === 'yard' && num(r.deposit) > 0)
+    list.unshift({ date: r.sourcing_date, amount: r.deposit, method: 'At sourcing', reference: '', by_name: r.by_name, approval: 'approved' });
+  return list;
+}
 function srcModal(r) {
   if (!r) return;
   const c = r.car_id ? car(r.car_id) : null,
+    yard = r.ownership === 'yard',
     draft = ['draft', 'rejected'].includes(r.status),
+    voided = r.status === 'void',
+    pays = srcPayments(r),
+    last = pays[pays.length - 1],
     rows = (list) =>
       list
         .filter(Boolean)
-        .map(([l, v]) => `<div class="rv"><span>${l}:</span><b>${v == null || v === '' ? '—' : esc(v)}</b></div>`)
+        .map(([l, v, cls]) => `<div class="rv"><span>${l}:</span><b class="${cls || ''}">${v == null || v === '' ? '—' : esc(v)}</b></div>`)
         .join(''),
-    box = (ic, t, body) => `<div class="rbox"><div class="rbox-h">${ic}<b>${t}</b></div>${body}</div>`,
-    stat = (l, v, cls = '') => `<div class="dstat"><span>${l}</span><b class="${cls}">${v}</b></div>`;
-  const bg = modal(
-    `<span class="mh-ic">${IC.car}</span><span class="mh-t"><b>Sourcing Record Details</b><small><em>${esc(r.ref)}</em> · Created ${esc(srcWhen(r.created_at))}</small></span><span class="mh-p">${sourcingPill(r)}${srcOwnPill(r)}${srcLocPill(r)}</span>`,
-    `${r.status === 'rejected' && r.reject_reason ? `<div class="hint warn">Not approved: ${esc(r.reject_reason)}</div>` : ''}
-    <div class="dstats">${
-      r.ownership === 'yard'
-        ? `${stat('Agreed Price', srcKES(r.agreed_price))}${stat('Amount Paid', srcKES(r.deposit), 'g')}${stat('Balance', srcKES(r.balance), 'r')}`
-        : `${stat('Agreed Price (to owner)', srcKES(r.agreed_price))}${stat('Paid to Owner', r.status === 'approved' ? srcKES(r.paid) : 'After sale', 'g')}${stat('Owed to Owner', r.status === 'approved' ? srcKES(r.owed) : srcKES(r.agreed_price), 'r')}`
-    }${stat('Sourcing Date', srcDate(r.sourcing_date))}</div>
-    <div class="rgrid fg">
-      ${box(IC.car, 'Vehicle Details', rows([['Registration Number', r.plate], ['Make', r.make], ['Model', r.model], r.year ? ['Year', r.year] : null, ['Chassis Number', r.chassis], ['Engine No.', r.engine_no], ['Log Book No.', r.logbook_no], ['Colour', r.color], ['Ownership', srcOwn(r)], ['Vehicle Location', srcLoc(r)], c ? ['Stock No.', c.stock_no] : null]))}
-      <div class="rcol">
-        ${r.ownership !== 'yard' && !r.seller_name ? '' : box(IC.user, 'Seller / Supplier Details', rows([['Full Name', r.seller_name], ['National ID', r.seller_id_no], ['KRA PIN', r.seller_kra], ['Phone Number', r.seller_phone], r.seller_address ? ['Address', r.seller_address] : null]))}
-        ${r.ownership !== 'yard' ? box(IC.user, 'Owner Details', rows([['Full Name', r.owner_name], ['National ID', r.owner_id_no], ['KRA PIN', r.owner_kra], ['Phone Number', r.owner_phone]])) : ''}
+    box = (ic, t, body, right = '', cls = '') => `<div class="rbox ${cls}"><div class="rbox-h">${ic}<b>${t}</b>${right}</div>${body}</div>`,
+    stat = (l, v, sub = '', cls = '') => `<div class="dstat"><span>${l}</span><b class="${cls}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`,
+    over = srcOverdue(r),
+    fileRow = r.agreement_file
+      ? `<div class="dfile"><i class="ftag">${srcFileKind(r.agreement_name)}</i><div><b>${esc(r.agreement_name || 'Agreement')}</b><span>${srcFileKind(r.agreement_name)}${r.agreement_size ? ' · ' + srcMB(r.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sourcing.file&id=${r.id}" target="_blank" rel="noopener" title="View" aria-label="View agreement">${IC.eye}</a><a class="ib" href="api/?r=sourcing.file&id=${r.id}&download=1" title="Download" aria-label="Download agreement">${IC.dl}</a></div>`
+      : '<div class="muted">No agreement uploaded.</div>';
+  const vehicle = box(
+    IC.car,
+    'Vehicle Details',
+    rows([
+      ['Registration Number', r.plate],
+      ['Make', r.make],
+      ['Model', r.model],
+      ['Colour', r.color],
+      ['Year of Manufacture', r.year],
+      ['Mileage', srcKm(r.mileage)],
+      ['Transmission', srcTrans(r.transmission)],
+      ['Chassis Number', r.chassis],
+      ['Engine No.', r.engine_no],
+      ['Log Book No.', r.logbook_no],
+      ['Vehicle Location', srcLoc(r)],
+    ])
+  );
+  const canPay = !voided && c && r.owed > 0 && (yard || srcKey(r) === 'sold');
+  const payTable = `<table class="tbl ptbl"><thead><tr><th>Date</th><th>Amount (KES)</th><th>Method</th><th>Reference</th><th>Recorded by</th></tr></thead><tbody>${
+    pays.length
+      ? pays
+          .map((x) => `<tr><td class="nw">${srcDate(x.date)}</td><td class="num">${K(x.amount).replace(/\.00$/, '')}${x.approval === 'pending' ? ' <small class="muted">(awaiting approval)</small>' : ''}</td><td>${esc(x.method ? (x.method === 'At sourcing' ? x.method : x.method[0].toUpperCase() + x.method.slice(1)) : '—')}</td><td>${esc(x.reference || '—')}</td><td>${esc(x.by_name || '—')}</td></tr>`)
+          .join('')
+      : '<tr><td colspan="5" class="muted">No payments recorded yet.</td></tr>'
+  }</tbody></table>${r.owed > 0 && yard ? `<div class="pbal ${over ? 'r' : ''}">Balance ${esc(KES(r.owed))}${r.due_date ? ` · ${over ? 'was due' : 'due'} ${srcDate(r.due_date)}` : ''}${over ? ` · ${Math.round((D(S().today) - D(r.due_date)) / 864e5)} days overdue` : ''}</div>` : ''}`;
+  const body = yard
+    ? `<div class="dstats">
+        ${stat('Agreed Price', srcKES(r.agreed_price))}
+        ${stat('Paid to Seller', srcKES(r.paid), pays.length ? `${pl(pays.length, 'payment')} · ${srcDate(last.date)}` : '', 'g')}
+        ${stat('Balance to Seller', srcKES(r.owed), r.owed > 0 && r.due_date ? `${over ? 'Overdue · was due' : 'Due'} ${srcDate(r.due_date)}` : r.owed ? '' : 'Paid in full', r.owed > 0 ? 'r' : 'g')}
+        ${stat('Sourcing Date', srcDate(r.sourcing_date), c ? `Inventory: ${esc(c.stock_no || '')}` : '')}
       </div>
-      ${r.ownership !== 'yard' && !r.buyer_type ? '' : box(IC.user, 'Buyer Details', r.buyer_type ? rows([['Buyer Type', (S().sourcing_buyers || {})[r.buyer_type]], ['Full Name', r.buyer_name], ['National ID', r.buyer_id_no], ['KRA PIN', r.buyer_kra], ['Phone Number', r.buyer_phone]]) : '<div class="muted">No buyer recorded.</div>')}
-      ${box(
-        IC.doc,
-        'Terms and Documents',
-        rows([['Commission', num(r.commission) ? KES(r.commission) : ''], ['Payment Arrangement', r.arrangement], r.status === 'approved' ? ['Paid to Seller', KES(r.paid)] : null, r.status === 'approved' ? ['Still Owed to Seller', KES(r.owed)] : null]) +
-          (r.agreement_file
-            ? `<div class="dfile"><i class="ftag">${srcFileKind(r.agreement_name)}</i><div><b>${esc(r.agreement_name || 'Sourcing agreement')}</b><span>${srcFileKind(r.agreement_name)}${r.agreement_size ? ' • ' + srcMB(r.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sourcing.file&id=${r.id}" target="_blank" rel="noopener" title="View" aria-label="View agreement">${IC.eye}</a><a class="ib" href="api/?r=sourcing.file&id=${r.id}&download=1" title="Download" aria-label="Download agreement">${IC.dl}</a></div>`
-            : '<div class="muted">No agreement uploaded.</div>')
-      )}
-    </div>
+      <div class="rgrid fg">${vehicle}<div class="rcol">
+        ${box(IC.user, 'Seller / Supplier Details', rows([['Full Name', r.seller_name], ['National ID', r.seller_id_no], ['KRA PIN', r.seller_kra], ['Phone Number', r.seller_phone]]))}
+        ${box(IC.user, 'Buyer Details', r.buyer_type ? rows([['Buyer Type', (S().sourcing_buyers || {})[r.buyer_type] || (r.buyer_type === 'owner' ? 'Business Owner' : 'Yard Staff')], ['Full Name', r.buyer_name], ['National ID', r.buyer_id_no], ['KRA PIN', r.buyer_kra], ['Phone Number', r.buyer_phone]]) : '<div class="muted">No buyer recorded.</div>')}
+      </div>
+      ${box(IC.tag, 'Payments to Seller', payTable, canPay ? `<button type="button" class="btn sm red-o" id="srcPayB">${IC.plus} Record Payment</button>` : '', 'wide2')}
+      ${box(IC.doc, 'Terms and Documents', rows([['Commission', num(r.commission) ? KES(r.commission) : ''], ['Payment Arrangement', r.arrangement]]) + fileRow)}
+      </div>`
+    : `<div class="dstats">
+        ${stat('Agreed Price (to owner)', srcKES(r.agreed_price), 'Paid to owner after the sale')}
+        ${stat('Paid to Owner', r.payments > 0 ? srcKES(r.payments) : 'After the sale', r.payments > 0 ? '' : 'Nothing paid yet', 'g')}
+        ${stat('Sourcing Date', srcDate(r.sourcing_date))}
+        ${stat('Inventory Record', c ? `<a href="#" id="srcInv">${esc(c.stock_no || 'Open')}</a>` : '—', c ? 'View in inventory ›' : '')}
+      </div>
+      <div class="rgrid fg">${vehicle}<div class="rcol">
+        ${box(IC.user, 'Owner Details', rows([['Full Name', r.owner_name], ['National ID', r.owner_id_no], ['KRA PIN', r.owner_kra], ['Phone Number', r.owner_phone]]))}
+        <div class="tp-box">${IC.info}<div><b>Third-party car, not bought by the yard</b><span>No seller, buyer or payment is recorded for this car. ${esc(r.owner_name || 'The owner')} is paid the agreed price after the car is sold. Anything the car sells for above ${esc(srcKES(r.agreed_price))} is the yard’s income.</span></div></div>
+      </div>
+      ${box(IC.doc, 'Agreed Price and Owner Agreement', `<div class="rterms"><div class="tp-price"><small>Agreed Price (to owner)</small><b>${esc(srcKES(r.agreed_price))}</b><span>Paid after sale</span></div><div>${fileRow}<p class="muted tp-sig">Signed by ${esc(r.owner_name || 'the owner')} and ${esc(r.by_name || '—')} · ${esc(srcDate(r.sourcing_date))}</p></div></div>${pays.length ? payTable : ''}`, canPay ? `<button type="button" class="btn sm red-o" id="srcPayB">${IC.plus} Record Payment</button>` : '', 'wide')}
+      </div>`;
+  const bg = modal(
+    `<span class="mh-ic">${IC.car}</span><span class="mh-t"><b>Sourcing Record Details</b><small><em>${esc(r.ref)}</em> · Created ${esc(srcWhen(r.created_at))}${r.by_name ? ' by ' + esc(r.by_name) : ''}</small></span><span class="mh-p">${srcStatusPill(r)}${srcOwnPill(r)}${srcLocPill(r)}</span>`,
+    `${r.status === 'rejected' && r.reject_reason ? `<div class="hint warn">Not approved: ${esc(r.reject_reason)}</div>` : ''}
+    ${voided ? `<div class="hint warn">Voided ${esc(srcWhen(r.voided_at))}: ${esc(r.void_reason || '')}${r.void_note ? ' · ' + esc(r.void_note) : ''}</div>` : ''}
+    ${body}
     ${r.remarks ? `<div class="hint">${esc(r.remarks)}</div>` : ''}
-    <div class="muted dby">Captured by ${esc(r.by_name || '—')}${r.updated_at ? ` · last updated ${esc(srcWhen(r.updated_at))}${r.edited_name ? ' by ' + esc(r.edited_name) : ''}` : ''}</div>`,
+    ${r.updated_at ? `<div class="muted dby">Last updated ${esc(srcWhen(r.updated_at))}${r.edited_name ? ' by ' + esc(r.edited_name) : ''}</div>` : ''}`,
     [
       { label: 'Close', cls: 'f-left' },
       draft
@@ -1041,9 +1261,6 @@ function srcModal(r) {
               await refresh('Record deleted');
             },
           }
-        : null,
-      c
-        ? { label: `${IC.car} Open Vehicle`, fn: async () => setTimeout(() => carModal(c), 0) }
         : null,
       /* The owner approves or turns down a record a manager saved (it then joins the inventory). */
       isOwner() && r.status === 'pending'
@@ -1078,90 +1295,143 @@ function srcModal(r) {
           }
         : null,
       { label: `${IC.print} Print Record`, fn: async () => (srcPrint(r), false) },
-      {
-        label: `${IC.edit} ${draft ? (r.status === 'rejected' ? 'Correct and Save Again' : 'Continue Draft') : 'Edit Record'}`,
-        cls: isOwner() && r.status === 'pending' ? '' : 'primary',
-        fn: async () => setTimeout(() => srcEdit(r), 0),
-      },
+      voided
+        ? null
+        : {
+            label: `${IC.edit} ${draft ? (r.status === 'rejected' ? 'Correct and Save Again' : 'Continue Draft') : 'Edit Record'}`,
+            cls: isOwner() && r.status === 'pending' ? '' : 'primary red',
+            fn: async () => setTimeout(() => srcEdit(r), 0),
+          },
     ].filter(Boolean),
     'xwide'
   );
   bg.classList.add('src-m');
+  if ($('#srcPayB', bg))
+    $('#srcPayB', bg).onclick = () => {
+      bg._close();
+      srcPay(r);
+    };
+  if ($('#srcInv', bg))
+    $('#srcInv', bg).onclick = (e) => {
+      e.preventDefault();
+      bg._close();
+      invGo('inventory-vehicle', c.id);
+    };
 }
 function srcPrint(r) {
   const row = (l, v) => `<tr><th>${l}</th><td>${esc(v == null || v === '' ? '—' : v)}</td></tr>`;
-  printHTML(`<div class="doc"><h1>Sourcing Record ${esc(r.ref)}</h1><p>${esc(App.business)} · ${SRC_STAGE[srcStage(r)][0]} · created ${esc(srcWhen(r.created_at))}</p>
-    <h2>Vehicle</h2><table>${row('Registration', r.plate)}${row('Make / model', srcVehicle(r))}${row('Chassis number', r.chassis)}${row('Engine number', r.engine_no)}${row('Log book number', r.logbook_no)}${row('Colour', r.color)}${row('Ownership', srcOwn(r))}${row('Location', srcLoc(r))}</table>
+  printHTML(`<div class="doc"><h1>Sourcing Record ${esc(r.ref)}</h1><p>${esc(App.business)} · ${SRC_KEYS[srcKey(r)]} · created ${esc(srcWhen(r.created_at))}</p>
+    <h2>Vehicle</h2><table>${row('Registration', r.plate)}${row('Make / model', srcVehicle(r))}${row('Chassis number', r.chassis)}${row('Engine number', r.engine_no)}${row('Log book number', r.logbook_no)}${row('Colour', r.color)}${row('Year', r.year)}${row('Mileage', srcKm(r.mileage))}${row('Transmission', srcTrans(r.transmission))}${row('Sourcing type', srcOwn(r))}${row('Location', srcLoc(r))}</table>
     <h2>Seller / supplier</h2><table>${row('Name', r.seller_name)}${row('National ID', r.seller_id_no)}${row('KRA PIN', r.seller_kra)}${row('Phone', r.seller_phone)}</table>
     ${r.ownership !== 'yard' ? `<h2>Third-party owner</h2><table>${row('Name', r.owner_name)}${row('National ID', r.owner_id_no)}${row('KRA PIN', r.owner_kra)}${row('Phone', r.owner_phone)}</table>` : ''}
     ${r.buyer_type ? `<h2>Buyer</h2><table>${row('Buyer type', (S().sourcing_buyers || {})[r.buyer_type])}${row('Name', r.buyer_name)}${row('National ID', r.buyer_id_no)}${row('KRA PIN', r.buyer_kra)}${row('Phone', r.buyer_phone)}</table>` : ''}
     <h2>Terms</h2><table>${row('Agreed price', srcKES(r.agreed_price))}${row('Deposit paid', srcKES(r.deposit))}${row('Balance', srcKES(r.balance))}${row('Commission', num(r.commission) ? KES(r.commission) : '')}${row('Payment arrangement', r.arrangement)}${row('Sourcing date', srcDate(r.sourcing_date))}${row('Agreement', r.agreement_name || (r.agreement_file ? 'On file' : 'Not uploaded'))}</table></div>`);
 }
 
-/* ---------- Edit Sourcing Record ---------- */
+/* ---------- Edit Sourcing Record: a full page (Figma 04, frames 06 to 08) ---------- */
 function srcEdit(r) {
   if (!r) return;
   if (['draft', 'rejected'].includes(r.status)) return srcOpen(r);
-  const f = {
+  if (r.status === 'void') return toast('A voided record cannot be edited.');
+  ui.srcEd = {
     id: r.id,
     file: null,
     onFile: !!r.agreement_file,
     fileName: r.agreement_name || '',
     fileSize: r.agreement_size || 0,
     d: { ...r, buyer_type: r.buyer_type || 'staff' },
+    orig: r.ownership,
     editing: true,
   };
-  const bg = modal(
-    `<span class="mh-ic">${IC.edit}</span><span class="mh-t"><b>Edit Sourcing Record</b><small><em>${esc(r.ref)}</em> · ${esc(srcVehicle(r))} · ${esc(r.plate || '')} · Last updated ${esc(srcWhen(r.updated_at || r.created_at))}</small></span>`,
-    `${r.status === 'approved' && r.car_id ? '<div class="hint">This vehicle is in the inventory. Changes to the vehicle, seller and owner details are copied to its inventory record.</div>' : ''}${srcFieldsHTML(f, true)}<div class="req-n muted">${srcReq} Required fields</div>`,
-    [
-      { label: 'Cancel', cls: 'f-left' },
-      {
-        label: `${IC.check} Save Changes`,
-        cls: 'primary red',
-        fn: async (bg) => {
-          const root = $('.modal-b', bg);
-          srcCollect(root, f);
-          const m = srcValidate(root, f);
-          if (m) throw new Error(m.replace(/<[^>]+>/g, ''));
-          const res = await API.post('sourcing.update', srcPayload(f));
+  if (location.hash === '#/sourcing-edit') render();
+  else location.hash = '#/sourcing-edit';
+}
+function viewSourcingEdit() {
+  const f = ui.srcEd,
+    r = f && srcRec(f.id);
+  if (!f || !r) {
+    setTimeout(() => (location.hash = '#/sourcing-records'), 0);
+    return { title: 'Edit Sourcing Record', html: '<div class="empty">Choose a record to edit in Sourcing Records.</div>', bind: () => {} };
+  }
+  const third = f.d.ownership === 'third';
+  return {
+    title: 'Edit Sourcing Record',
+    icon: IC.edit,
+    badge: srcStatusPill(r),
+    crumbs: [['sourcing-records', 'Sourcing Records']],
+    crumb: `Edit ${esc(r.ref)}`,
+    sub: `<em class="ref">${esc(r.ref)}</em> · ${esc(srcVehicle(r))} · ${esc(r.plate || '')} · Last updated ${esc(srcWhen(r.updated_at || r.created_at))}${r.edited_name || r.by_name ? ' by ' + esc(r.edited_name || r.by_name) : ''}`,
+    head: `<span class="stype-pill ${third ? 'third' : ''}"><i></i>Sourcing type: ${third ? 'Third-Party' : 'Yard Owned'}<a href="#" id="srcType">Change</a></span>`,
+    html: `<form id="srcE" class="srcw" autocomplete="off" novalidate><div class="panel spanel">
+      ${r.car_id ? '<div class="hint">This vehicle is in the inventory. Changes to the vehicle and the seller or owner are copied to its inventory record.</div>' : ''}
+      ${srcFieldsHTML(f, true)}
+      <label class="sf w4 sreason" data-k="reason"><span>Reason for change <small class="auto">(saved in the record history)</small></span><input name="reason" id="srcWhy" maxlength="300" placeholder="e.g. Agreed price changed after renegotiation with the seller"></label>
+      <div class="src-acts in"><span class="muted req-n">${srcReq} Required fields</span><span class="grow"></span><button type="button" class="btn big" id="srcCancel">Cancel</button><button type="button" class="btn red big" id="srcSaveE">${IC.check} Save Changes</button></div>
+      <div class="err" id="srcErr"></div></div></form>`,
+    bind: () => {
+      const root = $('#srcE'),
+        err = (m) => ($('#srcErr').innerHTML = m || '');
+      root.onsubmit = (e) => e.preventDefault();
+      /* Amount Paid comes from recorded payments, so it is locked here (unless the type changes). */
+      const dep = $('[data-k="deposit"]', root);
+      if (dep && f.orig === 'yard') {
+        dep.classList.add('locked');
+        $('input', dep).readOnly = true;
+        $('span', dep).insertAdjacentHTML('beforeend', '<small class="auto">From recorded payments</small>');
+        $('.kes', dep).insertAdjacentHTML('beforeend', `<i class="lock">${IC.lock || '🔒'}</i>`);
+      }
+      bindSrcFields(root, f, err);
+      $('#srcCancel').onclick = () => {
+        ui.srcEd = null;
+        location.hash = '#/sourcing-records';
+      };
+      $('#srcType').onclick = (e) => {
+        e.preventDefault();
+        srcCollect(root, f);
+        srcChangeType(f);
+      };
+      $('#srcSaveE').onclick = async (e) => {
+        const btn = e.currentTarget;
+        srcCollect(root, f);
+        const m = srcValidate(root, f);
+        if (m) return err(m);
+        btn.disabled = true;
+        try {
+          const res = await API.post('sourcing.update', { ...srcPayload(f), reason: $('#srcWhy').value.trim() });
           await srcUpload(f);
+          ui.srcEd = null;
           await loadState();
+          location.hash = '#/sourcing-records';
           render();
-          const fresh = srcList().find((x) => x.id === r.id) || { ...r, ...f.d };
-          setTimeout(() => srcSaved(fresh, res), 0);
-        },
-      },
-    ],
-    'xwide'
-  );
-  bg.classList.add('src-m', 'src-edit');
-  bindSrcFields($('.modal-b', bg), f, (m) => ($('[data-err]', bg).textContent = m));
+          srcSaved(srcRec(r.id) || { ...r, ...f.d }, res);
+        } catch (x) {
+          err(esc(x.message));
+          btn.disabled = false;
+        }
+      };
+    },
+  };
 }
 function srcSaved(r, res) {
-  srcDone(
-    'Changes Saved Successfully!',
-    `Sourcing record ${esc(r.ref)} has been updated.`,
+  const ch = res.changes || [],
+    v = (x) => esc(x == null || x === '' ? '—' : x);
+  modal(
+    '',
+    `<div class="done"><div class="done-ic">${IC.check}</div><h2>Changes Saved</h2><p>${esc(r.ref)} · ${esc(srcVehicle(r))} · ${esc(r.plate || '')} has been updated.</p>
+      ${
+        ch.length
+          ? `<table class="tbl chg"><thead><tr><th>What changed</th><th>Before</th><th>After</th></tr></thead><tbody>${ch
+              .map((c) => `<tr><td><b>${esc(c.label)}</b></td><td class="muted">${v(c.from)}</td><td class="g">→ ${v(c.to)}${c.auto ? ' <small class="muted">auto-calculated</small>' : ''}</td></tr>`)
+              .join('')}</tbody></table>`
+          : ''
+      }
+      ${res.reason ? `<div class="chg-why"><b>Reason:</b> ${esc(res.reason)}<small>Saved by ${esc(res.by || App.me?.name || '')} · ${esc(srcWhen(res.updated_at))} · logged in the record history</small></div>` : `<div class="done-note">${IC.info}<span>Saved by ${esc(res.by || App.me?.name || '')} · ${esc(srcWhen(res.updated_at))}. The change is logged in the record history.</span></div>`}</div>`,
     [
-      [IC.tag, 'Sourcing Reference:', r.ref, true],
-      [IC.car, 'Registration Number:', r.plate],
-      [IC.car, 'Make / Model:', srcVehicle(r)],
-      [IC.garage, 'Ownership:', srcOwn(r)],
-      [IC.pin, 'Location:', srcLoc(r)],
-      [IC.clock, 'Last Updated:', srcWhen(res.updated_at || r.updated_at)],
+      { label: `${IC.eye} View Record`, fn: async () => setTimeout(() => srcModal(srcRec(r.id)), 0) },
+      { label: `${IC.edit} Edit Again`, fn: async () => setTimeout(() => srcEdit(srcRec(r.id)), 0) },
+      { label: `${IC.list} Back to Records`, cls: 'primary red' },
     ],
-    `All changes have been saved and logged in the record history. The updated details now appear in Sourcing Records${r.car_id ? ' and Inventory' : ''}.`,
-    [
-      { label: `${IC.eye} View Record`, fn: async () => setTimeout(() => srcModal(r), 0) },
-      { label: `${IC.edit} Edit Again`, fn: async () => setTimeout(() => srcEdit(r), 0) },
-      {
-        label: `${IC.list} Back to Records`,
-        cls: 'primary',
-        fn: async () => {
-          if (location.hash !== '#/sourcing-records') location.hash = '#/sourcing-records';
-        },
-      },
-    ]
+    'done-m'
   );
 }
 

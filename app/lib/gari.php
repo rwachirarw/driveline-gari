@@ -400,7 +400,7 @@ function app_state(array $u): array
   if ($mgr) {
     foreach (
       rows(
-        'SELECT id, car_id, date, amount, method, reference, note, approval FROM car_payouts WHERE voided_at IS NULL ORDER BY date, id',
+        'SELECT x.id, x.car_id, x.date, x.amount, x.method, x.reference, x.note, x.approval, u.name AS by_name FROM car_payouts x LEFT JOIN users u ON u.id = x.created_by WHERE x.voided_at IS NULL ORDER BY x.date, x.id',
       )
       as $x
     ) {
@@ -616,6 +616,8 @@ function app_state(array $u): array
   if ($mgr) {
     $out['sourcings'] = sourcing_list();
     $out['sourcing_buyers'] = SOURCING_BUYER;
+    $out['sourcing_transmissions'] = SOURCING_TRANSMISSIONS;
+    $out['sourcing_void_reasons'] = SOURCING_VOID_REASONS;
     $out['sourcing_status'] = SOURCING_STATUS;
   }
   // enquiries: managers see all, sales people see their own and unassigned ones

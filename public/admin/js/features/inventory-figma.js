@@ -977,29 +977,7 @@ function viewInventoryStatus() {
           ui.invKeep = null;
           await loadState();
           render();
-          srcDone(
-            'Status Updated Successfully!',
-            `${esc(c.plate || invName(c))} is now ${INV_STAGE[to][0]}.`,
-            [
-              [IC.car, 'Vehicle:', `${c.plate || ''} · ${invName(c)}`],
-              [IC.refresh, 'Previous Status:', INV_STAGE[from][0]],
-              [IC.check, 'New Status:', INV_STAGE[to][0]],
-              [IC.cal, 'Status Date:', srcDate(k.date)],
-              ...(to === 'reserved'
-                ? [
-                    [IC.user, 'Reserved For:', k.reserved_for],
-                    [IC.cal, 'Reserved Until:', srcDate(k.reserved_until)],
-                  ]
-                : []),
-            ],
-            to === 'reserved'
-              ? 'If the vehicle is not sold by the Reserved Until date, it goes back to Available automatically.'
-              : 'The change has been saved and logged in the vehicle’s history.',
-            [
-              { label: `${IC.eye} View Vehicle`, fn: async () => invGo('inventory-vehicle', c.id) },
-              { label: `${IC.list} Back to Records`, cls: 'primary', fn: async () => (location.hash = '#/inventory-records') },
-            ]
-          );
+          invStatusDone(c, from, to, k);
         } catch (x) {
           $('#invErr').textContent = x.message;
           e.target.disabled = false;
@@ -1007,6 +985,30 @@ function viewInventoryStatus() {
       };
     },
   };
+}
+
+/** "Vehicle Status Updated!" (Figma 08). */
+function invStatusDone(c, from, to, k) {
+  const row = (ic, l, v) => `<div>${ic}<span>${l}</span><b>${v}</b></div>`;
+  modal(
+    '',
+    `<div class="done"><div class="done-ic">${IC.check}</div><h2>Vehicle Status Updated!</h2><p>${esc(c.plate || invName(c))} is now ${INV_STAGE[to][0]}.</p>
+      <div class="done-rows">
+        ${row(IC.tag, 'Stock No.:', `<span class="ref">${esc(c.stock_no || '—')}</span>`)}
+        ${row(IC.car, 'Vehicle:', `${esc(c.plate || '')} · ${esc(invName(c))}`)}
+        ${row(IC.user, 'Updated By:', esc(App.me?.name || '—'))}
+        ${row(IC.cal, 'Status Date:', esc(srcDate(k.date)))}
+        ${to === 'reserved' ? row(IC.user, 'Reserved For:', `${esc(k.reserved_for)} · until ${esc(srcDate(k.reserved_until))}`) : ''}
+        ${k.remarks ? row(IC.doc, 'Remarks:', esc(k.remarks)) : ''}
+        ${row(IC.refresh, 'Status:', `<span class="stflow">${invPill(from)}<span class="arr">→</span>${invPill(to)}</span>`)}
+      </div>
+      <div class="done-note">${IC.info}<span>${to === 'reserved' ? 'If the vehicle is not sold by the Reserved Until date, it goes back to Available automatically.' : 'The change has been saved and logged in the vehicle’s status history.'}</span></div></div>`,
+    [
+      { label: `${IC.eye} View Vehicle`, fn: async () => invGo('inventory-vehicle', c.id) },
+      { label: `${IC.car} Go to Inventory`, cls: 'primary red', fn: async () => (location.hash = '#/inventory-records') },
+    ],
+    'done-m'
+  );
 }
 
 /* ---------- Vehicle Details page ---------- */
@@ -1021,7 +1023,8 @@ function invTimeline(c) {
     .filter((x) => x.car_id === c.id)
     .forEach((x) => {
       const k = x.to === 'prep' ? 'pending' : x.to;
-      ev.push({ at: x.at || x.date, cls: INV_STAGE[k] ? INV_STAGE[k][1] : 'gray', t: INV_STAGE[k] ? INV_STAGE[k][0] : x.to, d: x.remarks ? esc(x.remarks) : !x.from ? 'Added to inventory' : `Status updated${x.by ? ' by ' + esc(x.by) : ''}` });
+      const auto = /^Inspection /.test(x.remarks || '');
+      ev.push({ at: x.at || x.date, cls: INV_STAGE[k] ? INV_STAGE[k][1] : 'gray', t: INV_STAGE[k] ? INV_STAGE[k][0] : x.to, d: auto ? (k === 'available' ? 'Set automatically after inspection' : 'Set automatically: inspection found problems') : x.remarks ? esc(x.remarks) : !x.from ? 'Added to inventory on save' : `Status updated${x.by ? ' by ' + esc(x.by) : ''}` });
     });
   const added = (S().status_log || []).some((x) => x.car_id === c.id && !x.from);
   invInspections(c.id).forEach((x) =>
@@ -1032,8 +1035,8 @@ function invTimeline(c) {
       d: `<a href="#" data-ins="${x.id}" class="ulink">${esc(x.ref)}</a>${x.inspector ? ` by ${esc(x.inspector)}` : ''}`,
     })
   );
-  if (!added) ev.push({ at: c.created_at, cls: 'warn', t: 'Pending Inspection', d: 'Added to inventory' });
-  if (s) ev.push({ at: s.submitted_at || s.created_at, cls: 'bad', t: 'Sourced', d: `${esc(s.ref)} registered` });
+  if (!added) ev.push({ at: c.created_at, cls: 'warn', t: 'Pending Inspection', d: 'Added to inventory on save' });
+  if (s) ev.push({ at: s.submitted_at || s.created_at, cls: 'bad', t: 'Sourced', d: `${esc(s.ref)} · ${s.ownership === 'third' ? 'Third-Party' : 'Yard Owned'}` });
   return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 function viewInventoryVehicle() {
@@ -1058,14 +1061,21 @@ function viewInventoryVehicle() {
         ? `<div class="vperson"><span class="av">${initials(name)}</span><div><small>${role}</small><b>${esc(name)}</b><span>${[phone, idNo ? 'ID ' + idNo : ''].filter(Boolean).map(esc).join(' · ')}</span></div></div>`
         : '',
     money = (lb, v, cls = '') => `<div class="vmoney"><small>${lb}</small><b class="${cls}">${v == null ? '—' : KES(v)}</b></div>`;
-  const ownership = s && mgr
+  const third = c.ownership === 'consignment' || (s && s.ownership === 'third');
+  const ownership = s && mgr && third
+    ? `<div class="vown"><div><small>Ownership</small>${invOwnPill(c)}</div><div><small>Date Added</small><b>${srcDate(s.sourcing_date || c.in_date)}</b></div></div>
+      ${person('Owner', s.owner_name, s.owner_phone, s.owner_id_no)}
+      <h4 class="vsub">Agreed Price</h4>
+      <div class="tp-price"><small>Paid to owner after sale</small><b>${esc(srcKES(s.agreed_price))}</b></div>
+      <div class="vmoneys two">${c.status === 'sold' ? `<div class="vmoney"><small>Owner Payout</small><b class="${s.owed > 0 ? 'r' : 'g'}">${s.owed > 0 ? KES(s.owed) + ' due' : 'Paid'}</b></div>` : '<div class="vmoney"><small>Owner Payout</small><b class="amb">Not yet due</b></div>'}<div class="vmoney"><small>Agreement</small><b>${s.agreement_file ? 'Signed ' + srcDate(s.sourcing_date).slice(0, 6) : 'Not uploaded'}</b></div></div>
+      <div class="tp-box">${IC.info}<div><b>Third-party car, not bought by the yard</b><span>No seller, buyer or payment is recorded. When the car sells, ${esc(srcKES(s.agreed_price))} is owed to ${esc((s.owner_name || 'the owner').split(' ')[0])}; the rest is the yard’s income.</span></div></div>`
+    : s && mgr
     ? `<div class="vown"><div><small>Ownership</small>${invOwnPill(c)}</div><div><small>Date Added</small><b>${srcDate(s.sourcing_date || c.in_date)}</b></div></div>
       ${person('Seller / Supplier', s.seller_name, s.seller_phone, s.seller_id_no)}
-      ${c.ownership === 'consignment' ? person('Third-Party Owner', s.owner_name, s.owner_phone, s.owner_id_no) : ''}
       ${person(s.buyer_type === 'owner' ? 'Buyer (Business Owner)' : 'Buyer (Yard Staff)', s.buyer_name, s.buyer_phone, s.buyer_id_no)}
       <h4 class="vsub">Payment Terms</h4>
-      <div class="vmoneys">${money('Agreed Price', s.agreed_price)}${money('Amount Paid', s.deposit, 'g')}${money('Balance', s.balance, s.balance > 0 ? 'r' : '')}${money('Commission', s.commission)}</div>
-      ${s.arrangement ? `<small class="muted vfoot">${esc(s.arrangement)}</small>` : ''}`
+      <div class="vmoneys">${money('Agreed Price', s.agreed_price)}${money('Paid to Seller', s.paid, 'g')}${money('Balance', s.owed, s.owed > 0 ? 'r' : '')}${money('Commission', s.commission)}</div>
+      ${s.owed > 0 ? `<div class="pbal ${srcOverdue(s) ? 'r' : ''}">Balance to ${esc(s.seller_name || 'the seller')}${s.due_date ? ` due by ${srcDate(s.due_date)}` : ''}<small>Record the payment in Vehicle Sourcing when paid.</small></div>` : ''}${s.arrangement ? `<small class="muted vfoot">${esc(s.arrangement)}</small>` : ''}`
     : `<div class="vown"><div><small>Ownership</small>${invOwnPill(c)}</div><div><small>Date Added</small><b>${srcDate(c.in_date)}</b></div></div>${mgr ? '<div class="muted">No sourcing record is linked to this vehicle.</div>' : ''}`;
   const latest = l
     ? `<a href="#" class="vlatest ${l.result === 'passed' ? 'ok' : 'att'}" data-ins="${l.id}"><div class="vl-h"><small>Latest Inspection</small><span class="pill ${l.result === 'passed' ? 'good' : 'orange'}">${l.result === 'passed' ? IC.check + ' Passed' : IC.info + ' Needs Attention'}</span></div><b class="ref">${esc(l.ref)}</b>

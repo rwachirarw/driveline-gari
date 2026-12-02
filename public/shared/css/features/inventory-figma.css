@@ -1770,3 +1770,12 @@ select.tone.gray {
   width: 14px;
   height: 14px;
 }
+
+/* ---- Figma export, Dec 2026 ---- */
+.vmoneys.two { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.vmoney b.amb { color: #a16207; }
+.vgrid .tp-price b { font-size: 24px; }
+.vgrid .pbal small { display: block; font-weight: 400; margin-top: 2px; }
+.done-rows .arr { color: #6b7280; margin: 0 4px; }
+.done-rows b .pill { font-size: 11px; }
+.done-rows .stflow { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }

@@ -38,6 +38,12 @@ function sourcing_in(array $in): array
     fail('Check the year of manufacture.');
   }
   $d['year'] = $year;
+  $mi = preg_replace('/[^\d]/', '', (string) ($in['mileage'] ?? ''));
+  $d['mileage'] = $mi === '' ? null : (int) $mi;
+  if ($d['mileage'] !== null && $d['mileage'] > 2000000) {
+    fail('Check the mileage. It looks too high.');
+  }
+  $d['transmission'] = isset(SOURCING_TRANSMISSIONS[$in['transmission'] ?? '']) ? $in['transmission'] : null;
   $d['ownership'] = ($in['ownership'] ?? 'yard') === 'third' ? 'third' : 'yard';
   $d['location'] = isset(VEHICLE_LOCATION[$in['location'] ?? '']) ? $in['location'] : 'yard';
   $d['seller_phone'] = phone_ok(str_in($in, 'seller_phone', 30), "seller's phone number");
@@ -241,6 +247,9 @@ return [
         fail('Open drafts in Add Sourced Vehicle to change them.', 409);
       }
       $d = sourcing_in($in);
+      /* Amount paid comes from recorded payments once the record is saved (Figma: locked field). */
+      $d['deposit'] = $r['ownership'] === $d['ownership'] ? (float) $r['deposit'] : $d['deposit'];
+      $reason = str_in($in, 'reason', 300);
       $next = array_merge($r, $d);
       if ($miss = sourcing_missing($next)) {
         fail('Still needed: ' . implode(', ', $miss) . '.');
@@ -254,7 +263,39 @@ return [
           $changed[$k] = ['from' => $r[$k], 'to' => $v];
         }
       }
-      return tx(function () use ($r, $d, $u, $changed) {
+      if (!$changed) {
+        fail('Nothing has changed.');
+      }
+      $labels = [
+        'plate' => 'Registration Number', 'make' => 'Make', 'model' => 'Model', 'color' => 'Colour',
+        'chassis' => 'Chassis Number', 'engine_no' => 'Engine No.', 'logbook_no' => 'Log Book No.',
+        'year' => 'Year of Manufacture', 'mileage' => 'Mileage', 'transmission' => 'Transmission',
+        'location' => 'Vehicle Location', 'sourcing_date' => 'Sourcing Date', 'ownership' => 'Sourcing Type',
+        'seller_name' => "Seller's Name", 'seller_id_no' => "Seller's National ID", 'seller_kra' => "Seller's KRA PIN",
+        'seller_phone' => "Seller's Phone", 'buyer_type' => 'Buyer Type', 'buyer_name' => "Buyer's Name",
+        'buyer_id_no' => "Buyer's National ID", 'buyer_kra' => "Buyer's KRA PIN", 'buyer_phone' => "Buyer's Phone",
+        'owner_name' => "Owner's Name", 'owner_id_no' => "Owner's National ID", 'owner_kra' => "Owner's KRA PIN",
+        'owner_phone' => "Owner's Phone", 'agreed_price' => 'Agreed Price', 'commission' => 'Commission',
+        'arrangement' => 'Payment Arrangement',
+      ];
+      $show = [];
+      foreach ($changed as $k => $x) {
+        if (isset($labels[$k])) {
+          $show[] = ['field' => $k, 'label' => $labels[$k], 'from' => $x['from'], 'to' => $x['to']];
+        }
+      }
+      if (isset($changed['agreed_price']) && $d['ownership'] === 'yard') {
+        $later = (float) val('SELECT COALESCE(SUM(amount),0) FROM car_payouts WHERE car_id = ? AND voided_at IS NULL AND approval = "approved"', [(int) $r['car_id']]);
+        $show[] = [
+          'field' => 'balance',
+          'label' => 'Balance to Seller',
+          'from' => max(0, (float) $r['agreed_price'] - (float) $r['deposit'] - $later),
+          'to' => max(0, (float) $d['agreed_price'] - (float) $d['deposit'] - $later),
+          'auto' => true,
+        ];
+      }
+      $changed['_reason'] = $reason;
+      return tx(function () use ($r, $d, $u, $changed, $show, $reason) {
         update(
           'sourcings',
           $d + ['updated_at' => date('Y-m-d H:i:s'), 'updated_by' => $u['id']],
@@ -281,6 +322,10 @@ return [
           if ($d['year'] !== null) {
             $car['year'] = $d['year'];
           }
+          if ($d['mileage'] !== null) {
+            $car['mileage'] = $d['mileage'];
+          }
+          $car['transmission'] = $d['transmission'];
           if ($d['ownership'] === 'yard') {
             $car['buy_price'] = $d['agreed_price'];
           }
@@ -290,10 +335,54 @@ return [
         return [
           'ok' => true,
           'id' => (int) $r['id'],
-          'ref' => sourcing_ref((int) $r['id']),
+          'ref' => sourcing_ref((int) $r['id'], $r['created_at']),
           'updated_at' => date('Y-m-d H:i:s'),
+          'by' => $u['name'],
+          'reason' => $reason,
+          'changes' => $show,
         ];
       });
+    },
+  ],
+  /* Void a saved record (Figma, 2 Dec 2026): it stays in the history but leaves lists, reports and,
+     if not sold, the inventory. Not allowed once money has moved; reverse the payments first. */
+  'sourcing.void' => [
+    'POST',
+    function ($in) {
+      $u = require_user('manager');
+      $r = sourcing_or_fail(int_in($in, 'id'));
+      if ($r['status'] === 'void') {
+        fail('This record is already voided.');
+      }
+      if (strtoupper(trim((string) ($in['confirm'] ?? ''))) !== 'VOID') {
+        fail('Type VOID to confirm.');
+      }
+      $why = (string) ($in['reason'] ?? '');
+      if (!in_array($why, SOURCING_VOID_REASONS, true)) {
+        fail('Choose the reason.');
+      }
+      $c = $r['car_id'] ? row('SELECT * FROM cars WHERE id = ? AND deleted_at IS NULL', [$r['car_id']]) : null;
+      if ($c && $c['status'] === 'sold') {
+        fail('This car has been sold. A sold record cannot be voided.');
+      }
+      $pays = $r['car_id'] ? (int) val('SELECT COUNT(*) FROM car_payouts WHERE car_id = ? AND voided_at IS NULL', [$r['car_id']]) : 0;
+      if ($pays || ($r['ownership'] === 'yard' && (float) $r['deposit'] > 0 && $r['status'] !== 'draft')) {
+        fail('This record has payments to the seller or owner. Reverse the payments first.');
+      }
+      $note = str_in($in, 'note', 500);
+      tx(function () use ($r, $c, $u, $why, $note) {
+        update(
+          'sourcings',
+          ['status' => 'void', 'void_reason' => $why, 'void_note' => $note, 'voided_by' => $u['id'], 'voided_at' => date('Y-m-d H:i:s')],
+          'id = ?',
+          [$r['id']],
+        );
+        if ($c) {
+          update('cars', ['deleted_at' => date('Y-m-d H:i:s')], 'id = ?', [$c['id']]);
+        }
+        audit('sourcing_void', 'sourcing', (int) $r['id'], ['reason' => $why, 'note' => $note, 'car' => $c['stock_no'] ?? null]);
+      });
+      return ['ok' => true];
     },
   ],
   'sourcing.delete' => [

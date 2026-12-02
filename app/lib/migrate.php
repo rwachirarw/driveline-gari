@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 function column_exists(string $table, string $col): bool
 {
@@ -244,6 +244,30 @@ function migrate(): void
           'updated_by' => 'INT UNSIGNED NULL',
           'updated_at' => 'DATETIME NULL',
         ],
+      ]
+      as $t => $cols
+    ) {
+      foreach ($cols as $c => $def) {
+        if (!column_exists($t, $c)) {
+          db()->exec("ALTER TABLE $t ADD COLUMN $c $def");
+        }
+      }
+    }
+  }
+  if ($v < 10) {
+    // v10: Sourcing update (Figma, 2 Dec 2026): mileage and transmission on the sourcing form,
+    // voiding a record (with reason), transmission on cars
+    foreach (
+      [
+        'sourcings' => [
+          'mileage' => 'INT UNSIGNED NULL',
+          'transmission' => 'VARCHAR(20) NULL',
+          'void_reason' => 'VARCHAR(60) NULL',
+          'void_note' => 'VARCHAR(500) NULL',
+          'voided_by' => 'INT UNSIGNED NULL',
+          'voided_at' => 'DATETIME NULL',
+        ],
+        'cars' => ['transmission' => 'VARCHAR(20) NULL'],
       ]
       as $t => $cols
     ) {

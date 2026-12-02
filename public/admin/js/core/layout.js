@@ -60,7 +60,7 @@ function viewSoon(view) {
   };
 }
 /* pages that are not in the menu: each opens under a menu item, which stays highlighted */
-const SUBPAGES = { 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
+const SUBPAGES = { 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
   const nav = navFor().map((n) => n[0]);

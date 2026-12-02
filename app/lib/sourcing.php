@@ -45,9 +45,27 @@ function sourcing_dir(): string
 {
   return APP_DIR . '/storage/agreements';
 }
-function sourcing_ref(int $id): string
+/** SRC-2026-000146: year the record was created, then its number (Figma, 2 Dec 2026). */
+function sourcing_ref(int $id, ?string $created = null): string
 {
-  return 'SRC-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+  $y = $created ? substr($created, 0, 4) : date('Y');
+  return "SRC-$y-" . str_pad((string) $id, 6, '0', STR_PAD_LEFT);
+}
+const SOURCING_TRANSMISSIONS = ['automatic' => 'Automatic', 'manual' => 'Manual', 'cvt' => 'CVT'];
+const SOURCING_VOID_REASONS = [
+  'Entered by mistake',
+  'Duplicate record',
+  'Owner withdrew the car',
+  'Deal cancelled',
+  'Other',
+];
+/** When the balance is due: "within 30 days" in the payment arrangement, counted from the sourcing date. */
+function sourcing_due(array $r): ?string
+{
+  if (empty($r['sourcing_date']) || !preg_match('/(\d{1,3})\s*days?/i', (string) ($r['arrangement'] ?? ''), $m)) {
+    return null;
+  }
+  return date('Y-m-d', strtotime($r['sourcing_date'] . ' +' . (int) $m[1] . ' days'));
 }
 function sourcing_or_fail(int $id): array
 {
@@ -68,6 +86,8 @@ function sourcing_missing(array $r): array
     'engine_no' => 'engine number',
     'logbook_no' => 'logbook number',
     'color' => 'colour',
+    'year' => 'year of manufacture',
+    'mileage' => 'mileage',
     'agreement_file' => 'signed agreement',
   ];
   if ($r['ownership'] === 'yard') {
@@ -170,6 +190,8 @@ function sourcing_to_inventory(array $r): int
     'ownership' => $r['ownership'] === 'yard' ? 'yard' : 'consignment',
     'location' => $r['location'],
     'buy_price' => $r['ownership'] === 'yard' ? $r['agreed_price'] : null,
+    'mileage' => $r['mileage'] ?? null,
+    'transmission' => $r['transmission'] ?? null,
     'seller_name' => $r['ownership'] === 'yard' ? $r['seller_name'] : $r['owner_name'],
     'seller_phone' => $r['ownership'] === 'yard' ? $r['seller_phone'] : $r['owner_phone'],
     'owner_id_no' => $r['owner_id_no'],
@@ -208,12 +230,17 @@ function sourcing_list(): array
     foreach (['agreed_price', 'deposit', 'commission'] as $k) {
       $r[$k] = $r[$k] === null ? null : (float) $r[$k];
     }
-    $r['ref'] = sourcing_ref($r['id']);
+    $r['ref'] = sourcing_ref($r['id'], $r['created_at']);
     $r['agreement_file'] = !empty($r['agreement_file']);
-    $r['balance'] =
-      $r['agreed_price'] === null ? null : max(0, $r['agreed_price'] - (float) $r['deposit']);
-    $r['paid'] = $r['car_id'] ? $paid[$r['car_id']] ?? 0.0 : 0.0;
+    $r['mileage'] = $r['mileage'] === null ? null : (int) $r['mileage'];
+    $later = $r['car_id'] ? $paid[$r['car_id']] ?? 0.0 : 0.0;
+    /* Yard owned: the seller has been paid the amount paid at sourcing plus later payments.
+       Third-party: the owner is paid only after the sale (payouts). */
+    $r['paid'] = $r['ownership'] === 'yard' ? (float) $r['deposit'] + $later : $later;
+    $r['payments'] = $later;
     $r['owed'] = $r['agreed_price'] === null ? null : max(0, $r['agreed_price'] - $r['paid']);
+    $r['balance'] = $r['owed'];
+    $r['due_date'] = $r['ownership'] === 'yard' && $r['owed'] > 0 ? sourcing_due($r) : null;
     $r['car_status'] = $r['car_status'] ?? null;
     unset($r['deleted_at']);
     return $r;

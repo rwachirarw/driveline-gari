@@ -157,6 +157,7 @@ const VIEWS = {
   sourcing: viewSourcing,
   'sourcing-add': viewSourcingAdd,
   'sourcing-records': viewSourcingRecords,
+  'sourcing-edit': viewSourcingEdit,
   inventory: viewInventory,
   'inventory-records': viewInventoryRecords,
   'inventory-inspect': viewInventoryInspect,
