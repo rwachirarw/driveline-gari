@@ -41,16 +41,18 @@ function navFor() {
     ['sales', 'Sales Dashboard', IC.dash, 0, 'sub'],
     ['sales-new', 'New Sale', IC.plus, 0, 'sub'],
     ['sales-records', 'Sales Records', IC.list, 0, 'sub'],
-    ['customers', 'Customers', IC.people],
-    ['payments', 'Payments', IC.wallet]
+    ['customers', 'Customers', IC.people, 0, 'group'],
+    ['customers', 'Customer Records', IC.list, 0, 'sub'],
+    ['customer-add', 'Add Customer', IC.plus, 0, 'sub'],
+    ['payments', 'Payments', IC.wallet, 0, 'group'],
+    ['payments', 'Payment Records', IC.list, 0, 'sub'],
+    ['payment-new', 'Record Payment', IC.plus, 0, 'sub']
   );
   if (isMgr()) n.push(['reports', 'Reports', IC.chart], ['settings', 'Settings', IC.cog]);
   return n;
 }
 /* Pages in the menu that are still to be built. */
 const SOON = {
-  customers: 'Customers',
-  payments: 'Payments',
   reports: 'Reports',
   settings: 'Settings',
 };
@@ -62,7 +64,7 @@ function viewSoon(view) {
   };
 }
 /* pages that are not in the menu: each opens under a menu item, which stays highlighted */
-const SUBPAGES = { 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
+const SUBPAGES = { 'payment-view': 'payments', 'customer-view': 'customers', 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
   const nav = navFor().map((n) => n[0]);
