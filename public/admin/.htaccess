@@ -1,0 +1,6 @@
+# Always check for a new admin page, so a deploy shows at once (scripts and styles carry ?v=).
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
