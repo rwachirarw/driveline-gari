@@ -5,6 +5,7 @@ declare(strict_types=1);
    the documents kept with a sale, a payment or a customer. */
 
 const HEARD_FROM = ['Walk-in', 'Referral', 'Facebook', 'Instagram', 'TikTok', 'WhatsApp', 'Radio', 'Returning customer', 'Other'];
+const SETTINGS_GROUPS = ['profile', 'sales_rules', 'templates', 'alerts', 'lists'];
 const KIN_RELATIONS = ['Spouse', 'Parent', 'Sibling', 'Child', 'Relative', 'Friend', 'Colleague', 'Other'];
 
 /** SAL-2026-00019: year of the sale, then its number. */
@@ -177,4 +178,14 @@ function customer_list(): array
     unset($c['deleted_at']);
     return $c;
   }, rows('SELECT c.*, u.name AS by_name FROM customers c LEFT JOIN users u ON u.id = c.created_by WHERE c.deleted_at IS NULL ORDER BY c.id DESC'));
+}
+
+/** The settings groups the Settings pages save, decoded for the app. */
+function settings_groups(): array
+{
+  $o = [];
+  foreach (SETTINGS_GROUPS as $k) {
+    $o[$k] = json_decode((string) setting('cfg_' . $k, ''), true) ?: null;
+  }
+  return $o;
 }

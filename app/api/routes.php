@@ -52,8 +52,14 @@ function logbook_in(array $in, array $old = []): array
     'logbook_date' => date_in($in, 'logbook_date', false),
     'logbook_office' => str_in($in, 'logbook_office', 60),
     'logbook_remarks' => str_in($in, 'logbook_remarks', 300),
-    'logbook' => $st === 'with_us' ? 'present' : ($st ? 'missing' : $old['logbook'] ?? null),
-  ];
+    'logbook' => in_array($st, ['with_us', 'released'], true) ? 'present' : ($st ? 'missing' : $old['logbook'] ?? null),
+  ] + (array_key_exists('logbook_from', $in) ? [
+    'logbook_from' => str_in($in, 'logbook_from', 120),
+    'logbook_owner' => str_in($in, 'logbook_owner', 120),
+    'logbook_storage' => str_in($in, 'logbook_storage', 60),
+    'logbook_by' => int_in($in, 'logbook_by', false),
+    'logbook_follow' => date_in($in, 'logbook_follow', false),
+  ] : []);
 }
 function logbook_logged(int $carId, array $old, array $new, int $uid): void
 {
@@ -437,8 +443,11 @@ return [
       if (!$lb['logbook_status']) {
         fail('Choose the logbook status.');
       }
-      if ($lb['logbook_status'] === 'with_us' && !$lb['logbook_no']) {
+      if (in_array($lb['logbook_status'], ['with_us', 'released'], true) && !$lb['logbook_no']) {
         fail('Enter the logbook number.');
+      }
+      if ($lb['logbook_status'] === 'with_us' && array_key_exists('logbook_storage', $lb) && !$lb['logbook_storage']) {
+        fail('Enter where the logbook is stored.');
       }
       update('cars', $lb + ['updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$c['id']]);
       logbook_logged((int) $c['id'], $c, $lb, $u['id']);

@@ -116,4 +116,52 @@ return [
       send_doc($p['proof_file'], 'Proof_' . receipt_ref((int) $p['id']), !empty($in['download']));
     },
   ],
+  /* Settings pages (Figma 15): each page saves one group as JSON, plus the scalar settings the
+     rest of the app already reads. */
+  'settings.put' => [
+    'POST',
+    function ($in) {
+      $u = require_user('owner');
+      $key = (string) ($in['key'] ?? '');
+      if (!in_array($key, SETTINGS_GROUPS, true)) {
+        fail('Unknown settings group.');
+      }
+      $val = $in['value'] ?? null;
+      if (!is_array($val)) {
+        fail('Nothing to save.');
+      }
+      $json = json_encode($val, JSON_UNESCAPED_UNICODE);
+      if (strlen($json) > 60000) {
+        fail('That is too much to save at once.');
+      }
+      set_setting('cfg_' . $key, $json);
+      // scalar settings other parts of the app use
+      $num = fn($k, $min, $max, $label) => isset($val[$k]) && $val[$k] !== '' ? (is_numeric($val[$k]) && $val[$k] >= $min && $val[$k] <= $max ? (string) (float) $val[$k] : fail("Check the $label.")) : null;
+      if ($key === 'profile') {
+        if (!trim((string) ($val['business_name'] ?? ''))) {
+          fail('Enter the business name.');
+        }
+        set_setting('business_name', mb_substr(trim((string) $val['business_name']), 0, 120));
+        set_setting('location', mb_substr(trim((string) ($val['town'] ?? '')), 0, 120));
+        set_setting('phone', mb_substr(trim((string) ($val['phone'] ?? '')), 0, 60));
+        $pay = [];
+        if (!empty($val['mpesa_on']) && !empty($val['paybill'])) {
+          $pay[] = 'M-Pesa Paybill ' . $val['paybill'];
+        }
+        if (!empty($val['bank_on']) && !empty($val['bank'])) {
+          $pay[] = $val['bank'] . ' A/C ' . ($val['bank_acc'] ?? '');
+        }
+        set_setting('pay_details', mb_substr(implode(', ', $pay), 0, 300));
+      }
+      if ($key === 'sales_rules') {
+        foreach ([['min_deposit', 'min_deposit', 0, 100, 'minimum deposit'], ['credit_rate', 'credit_rate', 0, 20, 'interest rate'], ['late_pct', 'loan_penalty_rate', 0, 30, 'late fee rate'], ['grace_days', 'loan_grace_days', 0, 90, 'grace period'], ['sales_target', 'sales_target', 0, 1e11, 'monthly sales target']] as [$k, $s, $min, $max, $l]) {
+          if (($v = $num($k, $min, $max, $l)) !== null) {
+            set_setting($s, $v);
+          }
+        }
+      }
+      audit('settings_' . $key, 'settings', null);
+      return ['ok' => true, 'updated_at' => date('Y-m-d H:i:s'), 'by' => $u['name']];
+    },
+  ],
 ];

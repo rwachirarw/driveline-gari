@@ -40,6 +40,7 @@ const LOGBOOK_STATUS = [
   'with_us' => 'With us',
   'not_received' => 'Not yet received',
   'in_process' => 'In process',
+  'released' => 'Released to buyer',
 ];
 const OWNERSHIP = [
   'yard' => 'Yard-owned',
@@ -477,6 +478,10 @@ function app_state(array $u): array
       $o['logbook_date'] = $c['logbook_date'] ?? null;
       $o['logbook_office'] = $c['logbook_office'] ?? null;
       $o['logbook_remarks'] = $c['logbook_remarks'] ?? null;
+      foreach (['logbook_from', 'logbook_owner', 'logbook_storage', 'logbook_follow'] as $k) {
+        $o[$k] = $c[$k] ?? null;
+      }
+      $o['logbook_by'] = isset($c['logbook_by']) ? (int) $c['logbook_by'] : null;
       $o['logbook_file'] = !empty($c['logbook_file']);
       $o['logbook_doc'] = empty($c['logbook_file'])
         ? null
@@ -527,6 +532,7 @@ function app_state(array $u): array
   unset($s);
   $out = [
     'customers' => customer_list(),
+    'cfg' => settings_groups(),
     'heard_from' => HEARD_FROM,
     'kin_relations' => KIN_RELATIONS,
     'me' => $u,
@@ -552,6 +558,13 @@ function app_state(array $u): array
     'pay_methods' => PAY_METHODS,
     'sees_costs' => $mgr,
   ];
+  // logbook history (Logbook Tracking)
+  $out['logbook_log'] = $mgr
+    ? array_map(
+      fn($x) => ['car_id' => (int) $x['car_id'], 'date' => $x['date'], 'status' => $x['status'], 'remarks' => $x['remarks'], 'by' => $x['name'], 'at' => $x['created_at']],
+      rows('SELECT l.car_id, l.date, l.status, l.remarks, l.created_at, u.name FROM car_logbook_log l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 3000'),
+    )
+    : [];
   // inventory: inspections and status changes (newest first)
   $out['inspections'] = array_map(
     fn($x) => [

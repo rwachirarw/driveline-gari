@@ -442,6 +442,20 @@ function custContact(cu) {
       thanks: `Hello ${first}, thank you for choosing ${biz}. We are here if you need anything for your car.`,
       stock: `Hello ${first}, this is ${biz}. We have new cars in the yard that may suit you. Call or visit us to view them.`,
     },
+    saved = (cfg('templates').list || []).reduce((o, t) => ((o[t.k] = t.body), o), {}),
+    prof = cfg('profile'),
+    fillT = (b) =>
+      b
+        .replace(/\{first_name\}/g, first)
+        .replace(/\{amount_due\}|\{amount\}|\{balance\}/g, s ? KES(s.type === 'credit' && !x.late.length ? s.credit_monthly : s.balance) : '')
+        .replace(/\{car_reg\}/g, c ? c.plate || '' : '')
+        .replace(/\{due_date\}/g, s && s.next_due ? srcDate(s.next_due) : '')
+        .replace(/\{sale_no\}/g, s ? s.ref.replace(/-/g, '') : '')
+        .replace(/\{paybill\}/g, prof.paybill || '')
+        .replace(/\{yard_phone\}/g, prof.phone || S().settings.phone || '')
+        .replace(/\{business\}/g, biz)
+        .replace(/\{receipt_no\}/g, ''),
+    _t = Object.keys(T).forEach((k) => saved[k] && (s || k === 'thanks' || k === 'stock') && (T[k] = fillT(saved[k]))),
     tpls = [s && x.late.length && ['overdue', 'Overdue payment reminder'], s && ['reminder', 'Payment due reminder'], ['thanks', 'Thank you'], ['stock', 'New stock alert'], ['own', 'Write my own']].filter(Boolean),
     phone = (cu.phone || '').replace(/\s/g, ''),
     e164 = phone.replace(/^0/, '254').replace(/^\+/, ''),

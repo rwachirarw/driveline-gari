@@ -369,12 +369,12 @@ function viewSalesNew() {
     typeBox =
       d.type === 'credit'
         ? `<div class="sltb inst"><b>Installment Plan</b><div class="sg2">
-            <label class="sf" data-k="months"><span>Months <i class="req">*</i></span><select name="months">${[1, 2, 3, 4, 5, 6, 9, 12, 18, 24, 36].map((m) => `<option ${+d.months === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+            <label class="sf" data-k="months"><span>Months <i class="req">*</i></span><select name="months">${((cfg('sales_rules').plans || []).length ? cfg('sales_rules').plans : [1, 2, 3, 4, 5, 6, 9, 12, 18, 24, 36]).map((m) => `<option ${+d.months === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
             <label class="sf" data-k="first_due"><span>First Due <i class="req">*</i></span><input type="date" name="first_due" value="${esc(d.first_due || slNextMonth(d.date))}" min="${esc(d.date)}"></label></div></div>
            <div class="slr hl"><span>Monthly installment</span><b class="b">${x.bal ? esc(KES(x.monthly)) : '—'}</b></div>`
         : d.type === 'bank'
           ? `<div class="sltb fin"><b>Financer Details</b><div class="sg2">
-              ${inp('bank', 'Financer', 'e.g. KCB Bank', 1)}${inp('finance_ref', 'Approval / Offer No.', 'e.g. KCB-AF-88213')}
+              ${inp('bank', 'Financer', 'e.g. KCB Bank', 1, 'list="slBanks"')}<datalist id="slBanks">${(cfg('sales_rules').banks || cfg('lists').banks || ['KCB', 'Equity', 'NCBA', 'Co-op']).map((b) => `<option value="${esc(b)}">`).join('')}</datalist>${inp('finance_ref', 'Approval / Offer No.', 'e.g. KCB-AF-88213')}
               ${kes('finance_amount', 'Loan Amount', 1)}${inp('finance_officer', 'Loan Officer', 'Name')}
               <span></span>${inp('finance_officer_phone', 'Officer’s phone', 'e.g. 0722 410 556', 0, 'inputmode="tel"')}</div></div>
              <div class="slr hl"><span>Financed</span><b class="p">${x.price && x.loan ? `${Math.round((x.loan / x.price) * 100)}% by ${esc(d.bank || 'the financer')}` : '—'}</b></div>`
@@ -433,7 +433,7 @@ function viewSalesNew() {
           <label class="sf"><span>Asking Price</span><span class="kes ro"><b>KES</b><input value="${x.ask ? K(x.ask) : '—'}" readonly tabindex="-1"><small>${c ? 'From inventory' : 'Fills from the vehicle'}</small></span></label>
           ${kes('price', 'Selling Price', 1, c ? '' : 'disabled')}
           <div class="sldisc ${x.disc > 0 ? 'on' : ''}"><span>Discount</span><b>${x.disc > 0 ? `${esc(KES(x.disc))} (${((x.disc / x.ask) * 100).toFixed(1)}%)` : x.disc < 0 ? `+ ${esc(KES(-x.disc))} above asking` : '—'}</b></div>
-          <div class="sf" data-k="type"><span>Payment Type <i class="req">*</i></span><span class="sradios">${Object.entries(SL_TYPE).map(([k, lb]) => `<label><input type="radio" name="type" value="${k}" ${d.type === k ? 'checked' : ''}> ${lb}</label>`).join('')}</span></div>
+          <div class="sf" data-k="type"><span>Payment Type <i class="req">*</i></span><span class="sradios">${Object.entries(SL_TYPE).filter(([k]) => k !== 'credit' || cfg('sales_rules').installments !== false).map(([k, lb]) => `<label><input type="radio" name="type" value="${k}" ${d.type === k ? 'checked' : ''}> ${lb}</label>`).join('')}</span></div>
           ${typeBox}
         </div></div>
         <div class="panel rh">${panelH(IC.wallet, 'Payment')}<div class="ipb">
@@ -882,6 +882,14 @@ function slPayLabel(s, p) {
   return n || 'Payment';
 }
 
+/** Late fee for an overdue installment: the flat fee from Sales Rules, else the monthly rate. */
+function slLateFee(i) {
+  const R = cfg('sales_rules'),
+    rate = num(S().settings.loan_penalty_rate);
+  if (num(R.late_fee) > 0) return num(R.late_fee);
+  return rate && i ? Math.round((((i.amt - i.paid) * rate) / 100) / 100) * 100 : 0;
+}
+
 /* ---------- Record Payment (Figma 12, frames 03 and 04; Payments → Record Payment) ---------- */
 function slPayModal(s, cfg = {}) {
   if (!s) return;
@@ -892,7 +900,7 @@ function slPayModal(s, cfg = {}) {
     late = s.pay_status === 'overdue',
     lateDays = next && next.late ? slDays(next.due, S().today) : s.balance_due && late ? slDays(s.balance_due, S().today) : 0,
     rate = num(S().settings.loan_penalty_rate),
-    feeSug = late && rate && next ? Math.round((((next.amt - next.paid) * rate) / 100) / 100) * 100 : 0,
+    feeSug = late ? slLateFee(next) : 0,
     forOpts = [
       ...ins.filter((i) => !i.done).slice(0, 3).map((i) => [`i${i.n}`, `Installment ${i.n} of ${ins.length}${i.late ? ' (overdue)' : ''}`, i.amt - i.paid]),
       ...(s.type === 'bank' && num(s.finance_due) > 0 ? [['fin', `${s.bank || 'Financer'} disbursement`, num(s.finance_due)]] : []),

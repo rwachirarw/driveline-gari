@@ -33,7 +33,8 @@ function navFor() {
       ['inventory', 'Inventory Dashboard', IC.dash, 0, 'sub'],
       ['inventory-records', 'Inventory Records', IC.list, 0, 'sub'],
       ['inventory-inspect', 'Add Inspection', IC.clipCheck, 0, 'sub'],
-      ['inventory-status', 'Update Status', IC.refresh, 0, 'sub']
+      ['inventory-status', 'Update Status', IC.refresh, 0, 'sub'],
+      ['logbooks', 'Logbook Tracking', IC.book, 0, 'sub']
     );
   else n.push(['inventory-records', 'Inventory', IC.car]);
   n.push(
@@ -48,14 +49,24 @@ function navFor() {
     ['payments', 'Payment Records', IC.list, 0, 'sub'],
     ['payment-new', 'Record Payment', IC.plus, 0, 'sub']
   );
-  if (isMgr()) n.push(['reports', 'Reports', IC.chart], ['settings', 'Settings', IC.cog]);
+  if (isMgr())
+    n.push(
+      ['reports', 'Reports', IC.chart, 0, 'group'],
+      ['reports', 'Sales Report', IC.tag, 0, 'sub'],
+      ['report-collection', 'Collection Report', IC.wallet, 0, 'sub'],
+      ['report-stock', 'Stock Report', IC.car, 0, 'sub'],
+      ['report-profit', 'Profit Report', IC.chart, 0, 'sub'],
+      ['settings', 'Settings', IC.cog, 0, 'group'],
+      ['settings', 'Business Profile', IC.cog, 0, 'sub'],
+      ['settings-users', 'Users & Roles', IC.people, 0, 'sub'],
+      ['settings-rules', 'Sales Rules', IC.shield, 0, 'sub'],
+      ['settings-notify', 'Notifications', IC.bell, 0, 'sub'],
+      ['settings-lists', 'Lists & Options', IC.list, 0, 'sub']
+    );
   return n;
 }
 /* Pages in the menu that are still to be built. */
-const SOON = {
-  reports: 'Reports',
-  settings: 'Settings',
-};
+const SOON = {};
 function viewSoon(view) {
   return {
     title: SOON[view],
@@ -64,7 +75,7 @@ function viewSoon(view) {
   };
 }
 /* pages that are not in the menu: each opens under a menu item, which stays highlighted */
-const SUBPAGES = { 'payment-view': 'payments', 'customer-view': 'customers', 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
+const SUBPAGES = { 'logbook-edit': 'logbooks', 'logbook-view': 'logbooks', 'payment-view': 'payments', 'customer-view': 'customers', 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
   const nav = navFor().map((n) => n[0]);

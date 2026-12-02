@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 function column_exists(string $table, string $col): bool
 {
@@ -337,6 +337,25 @@ function migrate(): void
         ]);
       }
       update('sales', ['customer_id' => $cid], 'id = ?', [$s['id']]);
+    }
+  }
+  if ($v < 12) {
+    // v12: Logbook Tracking (Figma, Dec 2026): released to the buyer, who it came from, the
+    // registered owner, where it is stored, who received it and a follow-up date
+    db()->exec("ALTER TABLE cars MODIFY logbook_status ENUM('with_us','not_received','in_process','released') NULL");
+    foreach (
+      [
+        'logbook_from' => 'VARCHAR(120) NULL',
+        'logbook_owner' => 'VARCHAR(120) NULL',
+        'logbook_storage' => 'VARCHAR(60) NULL',
+        'logbook_by' => 'INT UNSIGNED NULL',
+        'logbook_follow' => 'DATE NULL',
+      ]
+      as $c => $def
+    ) {
+      if (!column_exists('cars', $c)) {
+        db()->exec("ALTER TABLE cars ADD COLUMN $c $def");
+      }
     }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);

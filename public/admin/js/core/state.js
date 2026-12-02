@@ -37,8 +37,13 @@ const STATUS = {
   reserved: ['Reserved', 'warn'],
   prep: ['In Service', 'purple'],
   sold: ['Sold', 'gray'],
+  unavailable: ['Unavailable', 'bad'],
+  withdrawn: ['Withdrawn', 'gray'],
 };
-const statusPill = (c) => `<span class="pill ${STATUS[c.status][1]}">${STATUS[c.status][0]}</span>`;
+const statusPill = (c) => {
+  const [l, k] = STATUS[c.status] || [c.status || '—', 'gray'];
+  return `<span class="pill ${k}">${esc(l)}</span>`;
+};
 const plateHTML = (c) =>
   c.plate
     ? `<span class="plate">${esc(c.plate)}</span>`
@@ -75,6 +80,7 @@ async function loadState() {
   App.S = await API.get('state');
   App.me = App.S.me;
   App.business = App.S.settings.business_name;
+  if (typeof cfgApply === 'function') cfgApply();
 }
 async function refresh(msg) {
   await loadState();

@@ -176,7 +176,7 @@ function viewPaymentNew() {
         ]
       : [],
     cur = forOpts.find((o) => o[0] === d.for) || forOpts[0],
-    feeSug = late && rate && next ? Math.round((((next.amt - next.paid) * rate) / 100) / 100) * 100 : 0,
+    feeSug = late ? slLateFee(next) : 0,
     amt = num(slMoney(d.amount ?? (cur && cur[2] ? cur[2] : ''))),
     fee = num(slMoney(d.late_fee ?? feeSug)),
     apply = Math.max(0, amt - fee),
