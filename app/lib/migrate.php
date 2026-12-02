@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 function column_exists(string $table, string $col): bool
 {
@@ -276,6 +276,67 @@ function migrate(): void
           db()->exec("ALTER TABLE $t ADD COLUMN $c $def");
         }
       }
+    }
+  }
+  if ($v < 11) {
+    // v11: Sales, Customers and Payments (Figma, 2 Dec 2026): a customer register, sales linked to
+    // a customer, financer and installment details, the signed sale agreement, late fees and proof
+    // of payment on payments
+    db()
+      ->exec("CREATE TABLE IF NOT EXISTS customers (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL,
+            phone VARCHAR(30) NULL, phone2 VARCHAR(30) NULL, id_no VARCHAR(30) NULL, kra VARCHAR(30) NULL, email VARCHAR(120) NULL,
+            address VARCHAR(160) NULL, town VARCHAR(60) NULL, county VARCHAR(60) NULL, postal VARCHAR(60) NULL,
+            occupation VARCHAR(120) NULL, company VARCHAR(120) NULL, kin_name VARCHAR(120) NULL, kin_relation VARCHAR(40) NULL,
+            kin_phone VARCHAR(30) NULL, heard_from VARCHAR(40) NULL, salesperson_id INT UNSIGNED NULL, contact_pref VARCHAR(12) NULL,
+            notes VARCHAR(1000) NULL, id_front VARCHAR(120) NULL, id_back VARCHAR(120) NULL, kra_file VARCHAR(120) NULL,
+            created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL,
+            deleted_at DATETIME NULL, KEY k_cust_phone (phone), KEY k_cust_id (id_no))
+            ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    foreach (
+      [
+        'sales' => [
+          'customer_id' => 'INT UNSIGNED NULL',
+          'buyer_email' => 'VARCHAR(120) NULL',
+          'buyer_address' => 'VARCHAR(160) NULL',
+          'balance_due' => 'DATE NULL',
+          'finance_officer' => 'VARCHAR(120) NULL',
+          'finance_officer_phone' => 'VARCHAR(30) NULL',
+          'agreement_file' => 'VARCHAR(120) NULL',
+          'agreement_name' => 'VARCHAR(160) NULL',
+          'agreement_size' => 'INT UNSIGNED NULL',
+        ],
+        'payments' => [
+          'late_fee' => 'DECIMAL(12,2) NULL',
+          'received_by' => 'INT UNSIGNED NULL',
+          'proof_file' => 'VARCHAR(120) NULL',
+          'proof_name' => 'VARCHAR(160) NULL',
+        ],
+      ]
+      as $t => $cols
+    ) {
+      foreach ($cols as $c => $def) {
+        if (!column_exists($t, $c)) {
+          db()->exec("ALTER TABLE $t ADD COLUMN $c $def");
+        }
+      }
+    }
+    // one customer per buyer already on a sale (matched by phone, else by name)
+    foreach (rows('SELECT id, buyer_name, buyer_phone, buyer_phone2, buyer_id_no, buyer_kra, created_by, date FROM sales WHERE customer_id IS NULL AND buyer_name IS NOT NULL ORDER BY id') as $s) {
+      $cid = $s['buyer_phone']
+        ? val('SELECT id FROM customers WHERE phone = ? AND deleted_at IS NULL LIMIT 1', [$s['buyer_phone']])
+        : val('SELECT id FROM customers WHERE name = ? AND deleted_at IS NULL LIMIT 1', [$s['buyer_name']]);
+      if (!$cid) {
+        $cid = insert('customers', [
+          'name' => $s['buyer_name'],
+          'phone' => $s['buyer_phone'],
+          'phone2' => $s['buyer_phone2'],
+          'id_no' => $s['buyer_id_no'],
+          'kra' => $s['buyer_kra'],
+          'created_by' => $s['created_by'],
+          'created_at' => ($s['date'] ?: date('Y-m-d')) . ' 09:00:00',
+        ]);
+      }
+      update('sales', ['customer_id' => $cid], 'id = ?', [$s['id']]);
     }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);

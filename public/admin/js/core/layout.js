@@ -37,7 +37,10 @@ function navFor() {
     );
   else n.push(['inventory-records', 'Inventory', IC.car]);
   n.push(
-    ['sales', 'Sales', IC.tag],
+    ['sales', 'Sales', IC.tag, 0, 'group'],
+    ['sales', 'Sales Dashboard', IC.dash, 0, 'sub'],
+    ['sales-new', 'New Sale', IC.plus, 0, 'sub'],
+    ['sales-records', 'Sales Records', IC.list, 0, 'sub'],
     ['customers', 'Customers', IC.people],
     ['payments', 'Payments', IC.wallet]
   );
@@ -46,7 +49,6 @@ function navFor() {
 }
 /* Pages in the menu that are still to be built. */
 const SOON = {
-  sales: 'Sales',
   customers: 'Customers',
   payments: 'Payments',
   reports: 'Reports',
@@ -60,7 +62,7 @@ function viewSoon(view) {
   };
 }
 /* pages that are not in the menu: each opens under a menu item, which stays highlighted */
-const SUBPAGES = { 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
+const SUBPAGES = { 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
   const nav = navFor().map((n) => n[0]);

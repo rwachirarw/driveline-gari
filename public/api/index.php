@@ -10,7 +10,7 @@ try {
   start_session();
   $r = (string) ($_GET['r'] ?? '');
   $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-  $routes = (require APP_DIR . '/api/routes.php') + (require APP_DIR . '/api/sourcing.php') + (require APP_DIR . '/api/inventory.php');
+  $routes = (require APP_DIR . '/api/routes.php') + (require APP_DIR . '/api/sourcing.php') + (require APP_DIR . '/api/inventory.php') + (require APP_DIR . '/api/sales.php');
   if (!isset($routes[$r])) {
     fail('Not found.', 404);
   }

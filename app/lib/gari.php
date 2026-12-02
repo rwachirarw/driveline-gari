@@ -202,6 +202,21 @@ function sale_figures(array $s): array
     $s['finance_due'] =
       $exp === null ? null : round(max(0, min($exp - $fin, $s['balance'] ?? 0)), 2);
   }
+  // Figma Sales Records: one status and the date the next money is due
+  $s['ref'] = sale_ref((int) $s['id'], $s['date'] ?? null);
+  $due = null;
+  if ($s['type'] === 'credit' && $s['sched']) {
+    $due = $s['sched']['next'];
+  } elseif ($s['type'] === 'cash') {
+    $due = $s['balance_due'] ?? null;
+  }
+  $s['next_due'] = ($s['balance'] ?? 0) > 0 ? $due : null;
+  $late = ($s['balance'] ?? 0) > 0 && (
+    ($s['type'] === 'credit' && $s['sched'] && $s['sched']['arrears'] > 0) ||
+    ($s['type'] === 'cash' && !empty($s['balance_due']) && $s['balance_due'] < today())
+  );
+  $s['pay_status'] = $s['reserved'] ? 'reserved' : ($s['balance'] === null ? 'unknown' : ($s['balance'] <= 0 ? 'paid' : ($late ? 'overdue' : 'partial')));
+  $s['agreement_file'] = !empty($s['agreement_file']);
   return $s;
 }
 function loan_figures(array $l): array
@@ -294,11 +309,14 @@ function payments_for(string $col, array $ids): array
   $in = implode(',', array_map('intval', $ids));
   foreach (
     rows(
-      "SELECT id, sale_id, loan_id, date, amount, method, reference, note, created_by, approval FROM payments WHERE voided_at IS NULL AND $col IN ($in) ORDER BY date, id",
+      "SELECT id, sale_id, loan_id, date, amount, method, reference, note, created_by, created_at, approval, late_fee, received_by, proof_name, (proof_file IS NOT NULL) AS has_proof FROM payments WHERE voided_at IS NULL AND $col IN ($in) ORDER BY date, id",
     )
     as $p
   ) {
     $p['amount'] = (float) $p['amount'];
+    $p['late_fee'] = $p['late_fee'] === null ? null : (float) $p['late_fee'];
+    $p['has_proof'] = (bool) $p['has_proof'];
+    $p['ref'] = receipt_ref((int) $p['id']);
     $by[(int) $p[$col]][] = $p;
   }
   return $by;
@@ -508,6 +526,9 @@ function app_state(array $u): array
   }
   unset($s);
   $out = [
+    'customers' => customer_list(),
+    'heard_from' => HEARD_FROM,
+    'kin_relations' => KIN_RELATIONS,
     'me' => $u,
     'today' => today(),
     'cars' => $outCars,
@@ -647,6 +668,7 @@ function public_settings(): array
     'credit_rate' => (float) setting('credit_rate', '0'),
     'min_deposit' => (float) setting('min_deposit', '50'),
     'hold_days' => (int) setting('hold_days', '7'),
+    'sales_target' => (float) setting('sales_target', '0'),
     'loan_penalty_rate' => (float) setting('loan_penalty_rate', '0'),
     'loan_grace_days' => (int) setting('loan_grace_days', '0'),
   ];

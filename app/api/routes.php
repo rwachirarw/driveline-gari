@@ -696,10 +696,13 @@ return [
           )
           : 0.0;
         $data = [
+          'customer_id' => customer_for_sale($in, $u),
           'buyer_name' => $name,
           'buyer_phone' => $phone,
           'buyer_id_no' => str_in($in, 'buyer_id_no', 30),
-          'buyer_kra' => str_in($in, 'buyer_kra', 30),
+          'buyer_kra' => ($k = str_in($in, 'buyer_kra', 30)) ? strtoupper($k) : null,
+          'buyer_email' => str_in($in, 'buyer_email', 120),
+          'buyer_address' => str_in($in, 'buyer_address', 160),
           'price' => $price,
           'type' => $type,
           'agent_id' => int_in($in, 'agent_id', false) ?: $u['id'],
@@ -736,6 +739,7 @@ return [
         } else {
           $data['reserved'] = 0;
           $data['hold_until'] = null;
+          $data['balance_due'] = null;
           $upfront = $paidBefore + $now + $tiv;
           if ($type === 'credit') {
             $months = int_in($in, 'months');
@@ -762,18 +766,26 @@ return [
               fail('The buyer has paid in full; record it as a cash sale.');
             }
             $t = credit_terms($amount, $months, $rate);
+            // "First Due" on the form: the first instalment falls one month after credit_start
+            $first = date_in($in, 'first_due', false);
+            if ($first && $first <= $date) {
+              fail('The first installment must fall after the sale date.');
+            }
+            $start = $first ? date('Y-m-d', strtotime($first . ' -1 month')) : $date;
             $data += [
               'credit_amount' => $amount,
               'credit_months' => $months,
               'credit_rate' => $rate,
               'credit_interest' => $t['interest'],
               'credit_monthly' => $t['monthly'],
-              'credit_start' => $date,
+              'credit_start' => $start,
               'logbook' => 'held',
             ];
           } elseif ($type === 'bank') {
             $data['bank'] = str_in($in, 'bank', 60, true);
             $data['finance_ref'] = str_in($in, 'finance_ref', 60);
+            $data['finance_officer'] = str_in($in, 'finance_officer', 120);
+            $data['finance_officer_phone'] = str_in($in, 'finance_officer_phone', 30);
             $data['finance_amount'] =
               isset($in['finance_amount']) && $in['finance_amount'] !== ''
                 ? money_in($in, 'finance_amount', true, false)
@@ -782,9 +794,12 @@ return [
               fail('The financed amount plus what the buyer has paid is more than the price.');
             }
           } elseif ($upfront + 0.5 < $price) {
-            fail(
-              'A cash sale needs the full price. Choose "Credit" for instalments, or "Reserve" for a booking deposit.',
-            );
+            // a cash sale paid in part: the rest is due by a date (Figma: Sales Records "Cash · Overdue")
+            $due = date_in($in, 'balance_due', false);
+            if (!$due || $due < $date) {
+              fail('Enter the date the balance of the cash price is due, or record the full price.');
+            }
+            $data['balance_due'] = $due;
           }
         }
         if ($existing) {
@@ -858,7 +873,7 @@ return [
           'type' => $type,
           'approval' => $appr['approval'],
         ]);
-        return ['ok' => true, 'sale_id' => $sid, 'pending' => $appr['approval'] === 'pending'];
+        return ['ok' => true, 'sale_id' => $sid, 'ref' => sale_ref($sid, $date), 'customer_id' => $data['customer_id'], 'pending' => $appr['approval'] === 'pending'];
       });
     },
   ],
@@ -881,6 +896,8 @@ return [
           'reference' => str_in($in, 'reference', 60),
           'note' =>
             str_in($in, 'note', 200) ?? ($s['type'] === 'credit' ? 'Instalment' : 'Payment'),
+          'late_fee' => isset($in['late_fee']) && $in['late_fee'] !== '' ? (money_in($in, 'late_fee') ?: null) : null,
+          'received_by' => int_in($in, 'received_by', false) ?: $u['id'],
           'created_by' => $u['id'],
         ] + ($appr = approval_for($u)),
       );
@@ -895,7 +912,12 @@ return [
       ]);
       return [
         'ok' => true,
+        'id' => $id,
+        'ref' => receipt_ref($id),
         'balance' => $s2['balance'],
+        'paid' => $s2['paid'],
+        'next_due' => $s2['next_due'],
+        'pay_status' => $s2['pay_status'],
         'pending' => $appr['approval'] === 'pending',
       ];
     },
