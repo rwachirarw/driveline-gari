@@ -288,7 +288,7 @@ function setUserModal(u, pwOnly) {
       <label class="field"><span>Phone</span><input id="uP" inputmode="tel" value="${esc(u ? u.phone || '' : '')}"></label>
       <label class="field"><span>Role <i class="req">*</i></span><select id="uR">${opts(Object.entries(SET_ROLES), u ? u.role : 'sales')}</select></label>
       <label class="field ${pwOnly ? 'hl' : ''}"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
-      <label class="field pychk"><input type="checkbox" id="uA" ${!u || u.active == 1 ? 'checked' : ''}> Account active</label></div>`,
+      <div class="field"><span>&nbsp;</span><label class="setsw box"><span><b>Account active</b><small class="muted">Turn off to stop this user signing in</small></span>${setToggle('uActive', !u || u.active == 1).replace('name="uActive"', 'name="uActive" id="uA"')}</label></div></div>`,
     [
       { label: 'Cancel', cls: 'f-left' },
       {

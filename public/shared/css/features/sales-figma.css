@@ -601,3 +601,14 @@
 .setap { gap: 10px; }
 .setap svg { width: 22px; height: 22px; stroke-width: 1.8; }
 .field.hl input { border-color: #e02424 !important; }
+
+/* ---------- Tick boxes and radio buttons: always small, red, never stretched by field styles ---------- */
+.main input[type='checkbox'], .main input[type='radio'], .modal input[type='checkbox'], .modal input[type='radio'] {
+  width: 16px !important; height: 16px !important; min-width: 16px; padding: 0 !important; margin: 0; border: 0;
+  flex: none; accent-color: #c8102e; cursor: pointer; vertical-align: middle; box-shadow: none;
+}
+.lbst input[type='radio'] { accent-color: #15803d; }
+.tgl input[type='checkbox'] { opacity: 0; width: 0 !important; height: 0 !important; min-width: 0; position: absolute; }
+.modal .field .setsw.box { cursor: pointer; font-weight: 400; }
+.modal .field .setsw b { font-weight: 600; }
+.pysch b { white-space: nowrap; }

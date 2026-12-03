@@ -198,7 +198,7 @@ function viewPaymentNew() {
   const status = s
     ? (() => {
         const st = s.pay_status === 'overdue' ? ['Overdue', 'orange', IC.warn] : s.type === 'credit' ? ['On Schedule', 'info', IC.clock] : ['Partially Paid', 'info', IC.clock];
-        return `<div class="cst"><b>Payment Status</b><span class="pill ${st[1]} big">${st[2]}${st[0]}</span><small>${s.next_due ? `Next due ${srcDate(s.next_due)} · ${late ? pl(slDays(s.next_due, S().today), 'day') + ' late' : pl(slDays(S().today, s.next_due), 'day') + ' left'}` : ''}</small></div>`;
+        return `<div class="cst"><b>Payment Status</b><span class="pill ${st[1]} big">${st[2]}${st[0]}</span><small>${s.next_due ? `Next due ${srcDate(s.next_due)} · ${late ? pl(Math.max(1, slDays(s.next_due, S().today)), 'day') + ' late' : pl(Math.max(0, slDays(S().today, s.next_due)), 'day') + ' left'}` : ''}</small></div>`;
       })()
     : `<div class="cst"><b>Payment Status</b><span class="pill gray big">Not selected</span><small>Pick a sale with a balance</small></div>`;
   const opt = (x) => `${x.buyer_name} · ${x.ref} · ${(car(x.car_id) || {}).plate || ''}`;
