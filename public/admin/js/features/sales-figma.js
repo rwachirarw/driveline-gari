@@ -237,7 +237,7 @@ function viewSalesRecords() {
                     <td class="num"><b>${s.price != null ? K(s.price) : '—'}</b></td>
                     <td class="slpb"><span><b class="${late ? 'o' : s.pay_status === 'paid' ? 'g' : 'b'}">${K(s.paid)}</b><small>Bal. ${K(s.balance)}</small></span><span class="pbar ${late ? 'o' : s.pay_status === 'paid' ? 'g' : ''}"><i style="width:${p}%"></i></span><small class="muted">${p}% paid</small></td>
                     <td>${slTypeLine(s)}</td><td>${slStatusPill(s)}</td>
-                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${s.id}" title="View sale" aria-label="View ${esc(s.ref)}">${IC.eye}</button><button type="button" class="ib ${late ? 'hot' : ''}" data-pay="${s.id}" ${num(s.balance) > 0 ? '' : 'disabled'} title="Record payment" aria-label="Record payment for ${esc(s.ref)}">${IC.cash}</button><button type="button" class="ib" data-rcpt="${s.id}" ${s.payments.length ? '' : 'disabled'} title="Receipt" aria-label="Receipt for ${esc(s.ref)}">${IC.doc}</button></span></td></tr>`;
+                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${s.id}" title="View sale" aria-label="View ${esc(s.ref)}">${IC.eye}</button><button type="button" class="ib ${late ? 'hot' : ''}" data-pay="${s.id}" ${num(s.balance) > 0 ? '' : 'disabled'} title="Record payment" aria-label="Record payment for ${esc(s.ref)}">${IC.cash}</button><button type="button" class="ib" data-rcpt="${s.id}" ${s.payments.length ? '' : 'disabled'} title="Receipt" aria-label="Receipt for ${esc(s.ref)}">${IC.receipt}</button></span></td></tr>`;
                 })
                 .join('')}</tbody></table></div>`
             : `<div class="empty">${all.length ? 'No sales match these filters.' : 'No sales yet. Use <b>New Sale</b> to record the first one.'}</div>`
@@ -285,7 +285,7 @@ function slPager(total, page, pages) {
     if (p === 1 || p === pages || Math.abs(p - page) <= 2) nums.push(p);
     else if (nums[nums.length - 1] !== '…') nums.push('…');
   return `<div class="spager"><span>Showing <b>${(page - 1) * SL_PER_PAGE + 1} – ${Math.min(total, page * SL_PER_PAGE)}</b> of <b>${total}</b> sales</span>
-    <span class="slkey">${IC.eye} View sale ${IC.cash} Record payment ${IC.doc} Receipt</span><div class="pg">
+    <span class="slkey">${IC.eye} View sale ${IC.cash} Record payment ${IC.receipt} Receipt</span><div class="pg">
     <button type="button" data-pg="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Previous page">${IC.chevL}</button>${nums.map((p) => (p === '…' ? '<span>…</span>' : `<button type="button" data-pg="${p}" class="${p === page ? 'on' : ''}">${p}</button>`)).join('')}<button type="button" data-pg="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="Next page">${IC.chevR}</button></div></div>`;
 }
 function slExport(list) {
@@ -799,7 +799,7 @@ function viewSalesView() {
   const pays = s.payments
     .filter((p) => p.method !== 'before' || num(p.amount))
     .map(
-      (p) => `<div class="slpay ${p.approval === 'pending' ? 'pend' : ''}"><i>${IC.check}</i><div><b>${esc(slPayLabel(s, p))}</b><span>${esc(slMethod(p.method))}${p.reference ? ' · ' + esc(p.reference) : ''}</span><small>${srcWhen(p.created_at || p.date)}${p.approval === 'pending' ? ' · awaiting approval' : ''}</small></div><strong>${esc(KES(p.amount))}</strong><button type="button" class="ib sm" data-rc="${p.id}" title="Receipt ${esc(p.ref)}">${IC.doc}</button></div>`
+      (p) => `<div class="slpay ${p.approval === 'pending' ? 'pend' : ''}"><i>${IC.check}</i><div><b>${esc(slPayLabel(s, p))}</b><span>${esc(slMethod(p.method))}${p.reference ? ' · ' + esc(p.reference) : ''}</span><small>${srcWhen(p.created_at || p.date)}${p.approval === 'pending' ? ' · awaiting approval' : ''}</small></div><strong>${esc(KES(p.amount))}</strong><button type="button" class="ib sm" data-rc="${p.id}" title="Receipt ${esc(p.ref)}">${IC.receipt}</button></div>`
     )
     .join('');
   const plan =
@@ -1054,7 +1054,7 @@ function slReceiptModal(s, payId) {
   const list = s.payments.slice().reverse(),
     p0 = list.find((p) => p.id === payId) || list[0],
     bg = modal(
-      `<span class="mh-ic">${IC.doc}</span><span class="mh-t"><b>Payment Receipt</b><small>${esc(s.ref)} · ${esc((car(s.car_id) || {}).plate || '')} · ${esc(s.buyer_name || '')}</small></span>`,
+      `<span class="mh-ic">${IC.receipt}</span><span class="mh-t"><b>Payment Receipt</b><small>${esc(s.ref)} · ${esc((car(s.car_id) || {}).plate || '')} · ${esc(s.buyer_name || '')}</small></span>`,
       `<label class="rcsel">Receipt for <select id="rcSel">${list.map((p) => `<option value="${p.id}" ${p.id === p0.id ? 'selected' : ''}>${esc(p.ref)} · ${esc(slPayLabel(s, p))} · ${srcDate(p.date)}</option>`).join('')}</select></label><div id="rcBox">${slReceiptHTML(s, p0)}</div><p class="muted rc-n">${IC.info} Print it, or choose “Save as PDF” in the print window to send the customer a copy${s.buyer_email ? ` at ${esc(s.buyer_email)}` : ''}.</p>`,
       [
         { label: 'Close', cls: 'f-left' },

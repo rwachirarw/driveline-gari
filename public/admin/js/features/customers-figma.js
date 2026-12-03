@@ -82,7 +82,7 @@ function viewCustomers() {
                     <td>${x.sales.length ? `<b class="${late ? 'o' : x.owe ? '' : 'g'}">${K(x.owe)}</b><div class="${late ? 'o' : 'muted'}">${late ? pl(x.lateDays, 'day') + ' late' : x.owe ? (x.next ? 'Next ' + srcDate(x.next).slice(0, 6) : '') : 'Paid in full'}</div>` : '<b class="muted">—</b><div class="muted">No sale yet</div>'}</td>
                     <td class="nw">${srcDate(x.last)}<div class="muted">${x.lastWhat}</div></td>
                     <td>${custPill(x.status)}</td>
-                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${cu.id}" title="View profile">${IC.eye}</button><button type="button" class="ib" data-sale="${cu.id}" title="New sale">${IC.tag}</button><button type="button" class="ib ${late ? 'hot' : ''}" data-call="${cu.id}" title="Call / SMS">${IC.chat}</button></span></td></tr>`;
+                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${cu.id}" title="View profile">${IC.eye}</button><button type="button" class="ib" data-sale="${cu.id}" title="New sale">${IC.tag}</button><button type="button" class="ib ${late ? 'hot' : ''}" data-call="${cu.id}" title="Call / SMS">${IC.phone}</button></span></td></tr>`;
                 })
                 .join('')}</tbody></table></div>`
             : `<div class="empty">${all.length ? 'No customers match these filters.' : 'No customers yet. Use <b>Add Customer</b>, or record a sale.'}</div>`
@@ -138,7 +138,7 @@ function custPager(total, page, pages) {
     if (p === 1 || p === pages || Math.abs(p - page) <= 2) nums.push(p);
     else if (nums[nums.length - 1] !== '…') nums.push('…');
   return `<div class="spager"><span>Showing <b>${(page - 1) * CU_PER_PAGE + 1} – ${Math.min(total, page * CU_PER_PAGE)}</b> of <b>${total}</b> customers</span>
-    <span class="slkey">${IC.eye} View profile ${IC.tag} New sale ${IC.chat} Call / SMS</span><div class="pg">
+    <span class="slkey">${IC.eye} View profile ${IC.tag} New sale ${IC.phone} Call / SMS</span><div class="pg">
     <button type="button" data-pg="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Previous page">${IC.chevL}</button>${nums.map((p) => (p === '…' ? '<span>…</span>' : `<button type="button" data-pg="${p}" class="${p === page ? 'on' : ''}">${p}</button>`)).join('')}<button type="button" data-pg="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="Next page">${IC.chevR}</button></div></div>`;
 }
 /** Start New Sale with this customer filled in. */
@@ -320,7 +320,7 @@ function custSavedModal(cu) {
       <div class="done-rows">
         ${row(IC.tag, 'Customer No.:', `<span class="ref">${esc(cu.ref)}</span>`)}
         ${row(IC.user, 'Full Name:', esc(cu.name))}
-        ${row(IC.chat, 'Phone Number:', esc(cu.phone || '—'))}
+        ${row(IC.phone, 'Phone Number:', esc(cu.phone || '—'))}
         ${row(IC.doc, 'National ID:', esc(cu.id_no || '—'))}
         ${row(IC.people, 'Salesperson:', esc(slUser(cu.salesperson_id)))}
         ${row(IC.info, 'Customer Status:', `${custPill('prospect')} <small class="muted">until first sale</small>`)}
@@ -398,7 +398,7 @@ function viewCustomerView() {
         <div class="panel rh">${panelH(IC.wallet, 'Payments & Documents')}<div class="ipb">
           ${x.sales.length ? `<div class="pysum two"><div><small>Total paid</small><b class="g">${esc(KES(paid))}</b></div><div><small>Balance</small><b class="${x.owe ? 'r' : 'g'}">${esc(KES(x.owe))}</b></div><span class="pbar g"><i style="width:${pct}%"></i></span></div>` : ''}
           <div class="sfh2"><b>Payment History</b>${pays.length > 4 ? '<a href="#/payments" id="cvAllPay">View all</a>' : ''}</div>
-          ${pays.slice(0, 4).map((p) => `<div class="slpay"><i>${IC.check}</i><div><b>${esc(slPayLabel(p.s, p))}</b><span>${esc(slMethod(p.method))} · ${srcDate(p.date)}</span></div><strong>${esc(KES(p.amount))}</strong><button type="button" class="ib sm" data-rc="${p.s.id}:${p.id}" title="Receipt">${IC.doc}</button></div>`).join('') || '<div class="muted">No payments yet.</div>'}
+          ${pays.slice(0, 4).map((p) => `<div class="slpay"><i>${IC.check}</i><div><b>${esc(slPayLabel(p.s, p))}</b><span>${esc(slMethod(p.method))} · ${srcDate(p.date)}</span></div><strong>${esc(KES(p.amount))}</strong><button type="button" class="ib sm" data-rc="${p.s.id}:${p.id}" title="Receipt">${IC.receipt}</button></div>`).join('') || '<div class="muted">No payments yet.</div>'}
           ${nextIns ? `<div class="slpay next ${nextIns[1].late ? 'late' : ''}"><i>${IC.clock}</i><div><b>Installment ${nextIns[1].n} of ${slInstallments(nextIns[0]).length}</b><span>Due ${srcDate(nextIns[1].due)}</span></div><strong>${esc(KES(nextIns[1].amt - nextIns[1].paid))}</strong></div>` : ''}
           <hr><b>Documents</b>
           ${docs.map(([u, n]) => `<div class="dfile"><i class="ftag">DOC</i><div><b>${esc(n)}</b></div><a class="ib" href="${u}" target="_blank" rel="noopener" title="View">${IC.eye}</a><a class="ib" href="${u}&download=1" title="Download">${IC.dl}</a></div>`).join('') || '<div class="muted">No documents yet. Add copies of the ID with Edit.</div>'}
@@ -462,12 +462,12 @@ function custContact(cu) {
     bg = modal(
       `<span class="mh-ic">${IC.chat}</span><span class="mh-t"><b>Contact ${esc(cu.name)} ${x.status === 'overdue' ? '<span class="pill orange sm">Overdue</span>' : ''}</b><small>${esc(cu.phone || '')} · ${esc(cu.ref)}${cu.contact_pref ? ' · prefers ' + { call: 'calls', sms: 'SMS', whatsapp: 'WhatsApp' }[cu.contact_pref] : ''}</small></span>`,
       `${s ? `<div class="pymiss ${x.late.length ? '' : 'info'}">${IC.car}<span><b>${esc(s.ref)}</b> · ${esc(c.plate || '')} ${esc(invName(c))}<br><small>${s.next_due ? (x.late.length ? 'Payment was due ' : 'Next payment due ') + srcDate(s.next_due) : ''}</small></span><b>${esc(KES(s.balance))}${x.late.length ? `<small>${pl(x.lateDays, 'day')} late</small>` : ''}</b></div>` : ''}
-      <div class="ctw"><b>Contact by</b><div class="ctby">${[['call', IC.chat, 'Call', 'Opens phone dialer'], ['sms', IC.mail, 'SMS', 'Send text message'], ['whatsapp', IC.chat, 'WhatsApp', 'Opens WhatsApp chat']].map(([k, ic, l, d]) => `<label class="${(cu.contact_pref || 'sms') === k ? 'on' : ''}"><input type="radio" name="ctBy" value="${k}" ${(cu.contact_pref || 'sms') === k ? 'checked' : ''}>${ic}<span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div></div>
+      <div class="ctw"><b>Contact by</b><div class="ctby">${[['call', IC.phone, 'Call', 'Opens phone dialer'], ['sms', IC.mail, 'SMS', 'Send text message'], ['whatsapp', IC.chat, 'WhatsApp', 'Opens WhatsApp chat']].map(([k, ic, l, d]) => `<label class="${(cu.contact_pref || 'sms') === k ? 'on' : ''}"><input type="radio" name="ctBy" value="${k}" ${(cu.contact_pref || 'sms') === k ? 'checked' : ''}>${ic}<span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div></div>
       <div class="sg2 pyf"><label class="field"><span>Message Template</span><select id="ctT">${tpls.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><label class="field"><span>Send To</span><select id="ctTo">${[cu.phone, cu.phone2].filter(Boolean).map((p) => `<option>${esc(p)}</option>`).join('')}</select></label></div>
       <label class="field ctm"><span>Message <small class="muted" id="ctN"></small></span><textarea id="ctMsg" rows="5"></textarea></label>`,
       [
         { label: 'Cancel', cls: 'f-left' },
-        { label: `${IC.chat} Call Now`, fn: async (bg) => ((location.href = 'tel:' + $('#ctTo', bg).value.replace(/\s/g, '')), false) },
+        { label: `${IC.phone} Call Now`, fn: async (bg) => ((location.href = 'tel:' + $('#ctTo', bg).value.replace(/\s/g, '')), false) },
         {
           label: `${IC.send} Send Message`,
           cls: 'primary red',

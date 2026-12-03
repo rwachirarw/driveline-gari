@@ -572,3 +572,32 @@
 .rpbar .btn.dark { margin-left: auto !important; }
 .rptile.late { background: #fff5f2; border-color: #f8c9b8; border-left-color: #c2410c; }
 .rptile.late small { color: #c2410c; }
+
+/* ---------- Figma table headers: grey band, title case ---------- */
+.main .panel .tbl thead th { background: #f1f2f4; color: #111827; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; padding-top: 10px; padding-bottom: 10px; border-bottom: 0; }
+
+/* ---------- Users & Roles (Figma 15, frame 06) ---------- */
+.sug .panel { margin: 0; display: flex; flex-direction: column; }
+.subar { padding: 14px 18px; justify-content: space-between; }
+.subar .qbox { max-width: 400px; height: 42px; }
+.sut td { padding-top: 14px; padding-bottom: 14px; }
+.sut td:first-child, .sut th:first-child, .perm td:first-child, .perm th:first-child { padding-left: 22px; }
+.sut tr.off b, .sut tr.off small { color: #6b7280; }
+.sut tr.off .slav { background: #eceef1; color: #4b5563; }
+.sut td.o { color: #b45309; }
+.sutag { font-style: normal; font-size: 11px; font-weight: 600; background: #eceef1; color: #4b5563; border-radius: 4px; padding: 1px 6px; margin-left: 4px; vertical-align: 2px; }
+.sutag.inv { background: #fff4d6; color: #a16207; }
+.ib.plain { border: 0; background: none; }
+.ib.plain svg { width: 18px; height: 18px; }
+.sug .slcu .slav { width: 40px; height: 40px; }
+.rchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rchips button { border: 1.5px solid #cfd5dd; background: #fff; border-radius: 99px; padding: 6px 16px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; color: #111827; }
+.rchips button.on { border-color: #e02424; color: #c8102e; }
+.perm tr.dim td:first-child { color: #6b7280; }
+.perm td { padding-top: 12px; padding-bottom: 12px; }
+.ck { width: 20px; height: 20px; border-radius: 4px; border: 1.5px solid #9ca3af; background: #fff; }
+.ck.on { background: #c8102e; border-color: #c8102e; color: #fff; }
+.ck svg { width: 14px; height: 14px; stroke-width: 3; }
+.setap { gap: 10px; }
+.setap svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.field.hl input { border-color: #e02424 !important; }

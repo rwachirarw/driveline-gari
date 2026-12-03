@@ -86,7 +86,7 @@ function viewPayments() {
                     <td>${pyMethod(p.method)}<div class="muted">${esc(p.reference || '—')}</div></td>
                     <td class="r"><b class="g">${K(num(p.amount) + num(p.late_fee))}</b>${p.approval === 'pending' ? '<div class="pill warn sm">Awaiting approval</div>' : ''}</td>
                     <td>${esc(slUser(p.received_by || p.created_by))}<div class="muted">Yard office</div></td>
-                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${p.id}" title="View payment">${IC.eye}</button><button type="button" class="ib" data-rc="${p.id}" title="Receipt">${IC.doc}</button></span></td></tr>`;
+                    <td class="nw c"><span class="iacts"><button type="button" class="ib" data-view="${p.id}" title="View payment">${IC.eye}</button><button type="button" class="ib" data-rc="${p.id}" title="Receipt">${IC.receipt}</button></span></td></tr>`;
                 })
                 .join('')}</tbody></table></div>`
             : `<div class="empty">${all.length ? 'No payments match these filters.' : 'No payments yet. They appear here when a sale is recorded.'}</div>`
@@ -151,7 +151,7 @@ function pyPager(total, page, pages) {
     if (p === 1 || p === pages || Math.abs(p - page) <= 2) nums.push(p);
     else if (nums[nums.length - 1] !== '…') nums.push('…');
   return `<div class="spager"><span>Showing <b>${(page - 1) * PY_PER_PAGE + 1} – ${Math.min(total, page * PY_PER_PAGE)}</b> of <b>${total}</b> payments</span>
-    <span class="slkey">${IC.eye} View payment ${IC.doc} Receipt</span><div class="pg">
+    <span class="slkey">${IC.eye} View payment ${IC.receipt} Receipt</span><div class="pg">
     <button type="button" data-pg="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Previous page">${IC.chevL}</button>${nums.map((p) => (p === '…' ? '<span>…</span>' : `<button type="button" data-pg="${p}" class="${p === page ? 'on' : ''}">${p}</button>`)).join('')}<button type="button" data-pg="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="Next page">${IC.chevR}</button></div></div>`;
 }
 

@@ -169,6 +169,16 @@ const SET_PERMS = [
   ['Reports', { owner: 'v', manager: 'v', sales: '' }],
   ['Settings', { owner: 'vae', manager: 'v', sales: '' }],
 ];
+const SET_ROLE_PILL = { owner: 'purple', manager: 'bad', sales: 'info' };
+const SET_ROLE_SUB = { owner: 'everything, and approves', manager: 'runs the yard day to day', sales: 'sells cars and records payments' };
+function setWhen(t) {
+  if (!t) return '';
+  const d = String(t).slice(0, 10),
+    tm = new Date(String(t).replace(' ', 'T')).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  if (d === S().today) return `Today, ${tm}`;
+  if (slDays(d, S().today) === 1) return `Yesterday, ${tm}`;
+  return srcDate(d);
+}
 function viewSettingsUsers() {
   const role = ui.setRole || 'manager',
     q = (ui.setUq || '').toLowerCase(),
@@ -180,34 +190,35 @@ function viewSettingsUsers() {
         render();
       })
       .catch((e) => toast(e.message, true));
-  const users = (list || (S().users || []).map((u) => ({ ...u, active: u.active ? 1 : 0 }))).filter((u) => !q || [u.name, u.email, u.phone].join(' ').toLowerCase().includes(q));
+  const users = (list || (S().users || []).map((u) => ({ ...u, active: u.active ? 1 : 0 }))).filter((u) => !q || [u.name, u.email, u.phone].join(' ').toLowerCase().includes(q)),
+    n = users.filter((u) => u.role === role).length;
   return {
     title: 'Users & Roles',
     icon: IC.people,
     sub: 'Who can log in, and what each role is allowed to see and do.',
-    html: `<div class="setg2">
-      <div class="panel rh">${panelH(IC.people, 'Staff Users')}<div class="ipb">
-        <div class="setbar"><span class="qbox">${IC.search}<input type="search" id="suQ" value="${esc(ui.setUq || '')}" placeholder="Search staff by name or phone…"></span>${isOwner() ? `<button type="button" class="btn red sm" id="suAdd">${IC.plus} Add User</button>` : ''}</div>
-        <table class="tbl sut"><thead><tr><th>Name</th><th>Role</th><th>Last Login</th><th class="c">Active</th><th></th></tr></thead><tbody>${users
+    head: setStamp('users'),
+    html: `<div class="setg2 sug">
+      <div class="panel rh">${panelH(IC.people, 'Staff Users')}
+        <div class="setbar subar"><span class="qbox">${IC.search}<input type="search" id="suQ" value="${esc(ui.setUq || '')}" placeholder="Search staff by name or phone…"></span>${isOwner() ? `<button type="button" class="btn red" id="suAdd">${IC.plus} Add User</button>` : ''}</div>
+        <table class="tbl sut"><thead><tr><th>Name</th><th>Role</th><th>Last Login</th><th>Active</th><th></th></tr></thead><tbody>${users
           .map(
-            (u) => `<tr class="${u.active == 1 ? '' : 'off'}"><td><span class="slcu">${slAvatar(u.name)}<span><b>${esc(u.name)}${u.id === App.me.id ? ' <small class="pill gray sm">You</small>' : ''}${u.active == 1 ? '' : ' <small class="pill gray sm">Disabled</small>'}</b><small class="muted">${esc(u.phone || u.email || '')}</small></span></span></td>
-            <td><span class="pill ${u.role === 'owner' ? 'bad' : u.role === 'manager' ? 'orange' : 'info'}">${SET_ROLES[u.role] || u.role}</span></td><td class="muted">${u.last_login ? srcWhen(u.last_login) : 'Never'}</td>
-            <td class="c">${setToggle('act' + u.id, u.active == 1, true)}</td><td class="c">${isOwner() ? `<button type="button" class="ib sm" data-u="${u.id}" title="Edit">${IC.edit}</button>` : ''}</td></tr>`
+            (u) => `<tr class="${u.active == 1 ? '' : 'off'}"><td><span class="slcu">${slAvatar(u.name)}<span><b>${esc(u.name)}${u.id === App.me.id ? ' <i class="sutag">You</i>' : ''}${u.active == 1 ? '' : ' <i class="sutag">Disabled</i>'}${u.active == 1 && !u.last_login && u.id !== App.me.id && list ? ' <i class="sutag inv">New</i>' : ''}</b><small class="muted">${esc(u.phone || u.email || '')}</small></span></span></td>
+            <td><span class="pill ${SET_ROLE_PILL[u.role] || 'gray'}">${SET_ROLES[u.role] || u.role}</span></td><td class="${u.last_login ? '' : 'o'}">${u.last_login ? setWhen(u.last_login) : list ? 'Never logged in' : ''}</td>
+            <td>${setToggle('act' + u.id, u.active == 1, !isOwner() || u.id === App.me.id || !list)}</td><td class="c">${isOwner() && list ? `<button type="button" class="ib plain" data-u="${u.id}" title="More" aria-label="More for ${esc(u.name)}">${IC.dots}</button>` : ''}</td></tr>`
           )
           .join('')}</tbody></table>
-        ${!list && isOwner() ? '<div class="muted">Loading emails and sign-ins…</div>' : ''}
-        <div class="hint info">${IC.info} New users sign in with their email and the first password you set. Disabled users can’t sign in but keep their history.</div>
-      </div></div>
-      <div class="panel rh">${panelH(IC.shield, 'Role Permissions')}<div class="ipb">
-        <div class="chips">${Object.entries(SET_ROLES).map(([k, l]) => `<button type="button" class="chip ${role === k ? 'on' : ''}" data-role="${k}">${l}</button>`).join('')}</div>
-        <small class="muted">${users.filter((u) => u.role === role).length} user(s) · what this role can do in the app</small>
+        <div class="ipb"><div class="hint info">New users sign in with their email and the first password you set. Disabled users keep their history.</div></div>
+      </div>
+      <div class="panel rh">${panelH(IC.shieldCheck, 'Role Permissions')}
+        <div class="ipb"><div class="rchips">${Object.entries(SET_ROLES).map(([k, l]) => `<button type="button" class="${role === k ? 'on' : ''}" data-role="${k}">${l}</button>`).join('')}</div>
+        <small class="muted">${SET_ROLES[role]} · ${pl(n, 'user')} · ${SET_ROLE_SUB[role]}</small></div>
         <table class="tbl perm"><thead><tr><th>Module</th><th class="c">View</th><th class="c">Add</th><th class="c">Edit</th><th class="c">Approve</th></tr></thead><tbody>${SET_PERMS.map(
-          ([m, r]) => `<tr><td>${m}</td>${'vaea'.split('').map((_, i) => `<td class="c">${r[role][i] ? `<span class="ck on">${IC.check}</span>` : '<span class="ck"></span>'}</td>`).join('')}</tr>`
+          ([m, r]) => `<tr class="${r[role] ? '' : 'dim'}"><td>${m}</td>${'vaea'.split('').map((_, i) => `<td class="c"><span class="ck ${r[role][i] ? 'on' : ''}">${r[role][i] ? IC.check : ''}</span></td>`).join('')}</tr>`
         ).join('')}</tbody></table>
-        <b>Needs the owner’s approval</b>
-        <ul class="setap"><li>${IC.shield} Sales and payments recorded by a manager or sales staff</li><li>${IC.shield} Sourced cars added by a manager</li><li>${IC.shield} Reversing a payment or cancelling a sale</li><li>${IC.shield} Selling below the lowest price (sales staff)</li></ul>
-        <small class="muted">The three roles are fixed in the app; ask Shilingi Labs if you need a new one (e.g. Cashier or Accountant).</small>
-      </div></div></div>`,
+        <div class="ipb"><b>Needs the owner’s approval</b>
+        <ul class="setap"><li>${IC.shield} Reversing a payment</li><li>${IC.shield} Sales and payments recorded by staff</li><li>${IC.shield} Releasing a car before full payment</li><li>${IC.shield} Selling below the lowest price</li></ul></div>
+      </div></div>
+      <div class="src-acts plain"><span class="grow"></span><small class="muted">Changes apply the next time each user logs in.</small></div>`,
     bind: () => {
       $('#suQ').onsearch = $('#suQ').onchange = (e) => {
         ui.setUq = e.target.value;
@@ -221,11 +232,54 @@ function viewSettingsUsers() {
           })
       );
       if ($('#suAdd')) $('#suAdd').onclick = () => setUserModal(null);
-      $$('[data-u]').forEach((b) => (b.onclick = () => setUserModal(users.find((u) => u.id === +b.dataset.u))));
+      $$('[name^="act"]').forEach(
+        (c) =>
+          (c.onchange = async () => {
+            const u = users.find((x) => x.id === +c.name.slice(3));
+            try {
+              await API.post('users.save', { id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role, password: '', active: c.checked ? 1 : '' });
+              ui.setUsers = null;
+              await loadState();
+              render();
+              toast(`${esc(u.name)} ${c.checked ? 'can sign in again' : 'is disabled'}`);
+            } catch (x) {
+              c.checked = !c.checked;
+              toast(x.message, true);
+            }
+          })
+      );
+      $$('[data-u]').forEach(
+        (b) =>
+          (b.onclick = (e) => {
+            e.stopPropagation();
+            const u = users.find((x) => x.id === +b.dataset.u);
+            $$('.smenu').forEach((m) => m.remove());
+            const m = document.createElement('div');
+            m.className = 'smenu';
+            m.innerHTML = `<button type="button" data-a="edit">${IC.edit} Edit user</button><button type="button" data-a="pw">${IC.key} Set a new password</button>`;
+            document.body.appendChild(m);
+            const r = b.getBoundingClientRect();
+            m.style.top = r.bottom + window.scrollY + 4 + 'px';
+            m.style.left = Math.max(8, r.right + window.scrollX - 230) + 'px';
+            const off = (ev) => {
+              if (!m.contains(ev.target)) {
+                m.remove();
+                document.removeEventListener('mousedown', off);
+              }
+            };
+            setTimeout(() => document.addEventListener('mousedown', off), 0);
+            m.onclick = (ev) => {
+              const a = ev.target.closest('[data-a]');
+              if (!a) return;
+              m.remove();
+              setUserModal(u, a.dataset.a === 'pw');
+            };
+          })
+      );
     },
   };
 }
-function setUserModal(u) {
+function setUserModal(u, pwOnly) {
   modal(
     `<span class="mh-ic">${IC.user}</span><span class="mh-t"><b>${u ? 'Edit User' : 'Add User'}</b><small>${u ? esc(u.email || '') : 'They sign in with this email'}</small></span>`,
     `<div class="sg2 cqa">
@@ -233,7 +287,7 @@ function setUserModal(u) {
       <label class="field"><span>Email <i class="req">*</i></span><input id="uE" type="email" value="${esc(u ? u.email || '' : '')}"></label>
       <label class="field"><span>Phone</span><input id="uP" inputmode="tel" value="${esc(u ? u.phone || '' : '')}"></label>
       <label class="field"><span>Role <i class="req">*</i></span><select id="uR">${opts(Object.entries(SET_ROLES), u ? u.role : 'sales')}</select></label>
-      <label class="field"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label class="field ${pwOnly ? 'hl' : ''}"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
       <label class="field pychk"><input type="checkbox" id="uA" ${!u || u.active == 1 ? 'checked' : ''}> Account active</label></div>`,
     [
       { label: 'Cancel', cls: 'f-left' },
