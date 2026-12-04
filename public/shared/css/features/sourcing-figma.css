@@ -1655,3 +1655,6 @@
   .chg-g { grid-template-columns: 1fr; }
   .rbox.wide2 { grid-column: auto; }
 }
+
+/* "(optional)" next to a field label */
+.sf > span small.opt { font-weight: 400; font-size: 11px; color: var(--muted); font-style: italic; margin: 0 0 0 4px; position: static; float: none; }

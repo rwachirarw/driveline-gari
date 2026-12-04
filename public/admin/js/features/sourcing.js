@@ -189,7 +189,7 @@ function srcFieldsHTML(f, edit) {
     ${sec('fs-terms', IC.doc, 'Agreed Price and Documents')}
     <div class="sg">
       <div class="sf" data-k="agreed_price">${lab('agreed_price', 'Agreed Price (to owner)')}<span class="kes"><b>KES</b><input name="agreed_price" inputmode="decimal" value="${d.agreed_price != null && d.agreed_price !== '' ? esc(K(d.agreed_price)) : ''}" placeholder="0.00"></span><small class="muted sfh">Paid to the owner once the car is sold</small></div>
-      <div class="sf w3" data-k="agreement"><span>Owner Agreement (signed)${f.id && !edit ? '' : srcReq}<small class="auto">PDF, JPG or PNG · max 10 MB</small></span>${fileCard}<input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
+      <div class="sf w3" data-k="agreement"><span>Owner Agreement (signed) <small class="opt">(optional)</small><small class="auto">PDF, JPG or PNG · max 10 MB</small></span>${fileCard}<input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
     </div>`
         : `${sec('fs-sel', IC.user, 'Seller / Supplier Details', '<small>(Who the yard is buying the car from)</small>')}
     <div class="sg">
@@ -212,7 +212,7 @@ function srcFieldsHTML(f, edit) {
       <label class="sf"><span>Balance <small class="auto">Auto-calculated</small></span><span class="kes ro"><b>KES</b><input id="srcBal" value="${bal}" placeholder="0.00" readonly tabindex="-1"></span></label>
       ${money('commission', 'Commission', '', false)}
       <label class="sf w2" data-k="arrangement">${lab('arrangement', 'Payment Arrangement')}<input name="arrangement" maxlength="500" value="${esc(d.arrangement || '')}" placeholder="e.g. Balance within 30 days"></label>
-      <div class="sf w2" data-k="agreement"><span>Sourcing Agreement${f.id && !edit ? '' : srcReq}<small class="auto">PDF, JPG or PNG · max 10 MB</small></span>${fileCard}<input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
+      <div class="sf w2" data-k="agreement"><span>Sourcing Agreement <small class="opt">(optional)</small><small class="auto">PDF, JPG or PNG · max 10 MB</small></span>${fileCard}<input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
     </div>`
     }
   </div>`;
@@ -271,7 +271,7 @@ function srcValidate(root, f, needFile = true) {
   ['seller_kra', 'owner_kra', 'buyer_kra'].forEach((k) => {
     if (!kra(d[k])) bad[k] = 'a valid KRA PIN';
   });
-  if (needFile && !f.file && !f.onFile) bad.agreement = 'the signed agreement';
+  // the agreement is optional (Richard, 4 Dec 2026); it can be attached later
   $$('.sf.bad', root).forEach((x) => x.classList.remove('bad'));
   Object.keys(bad).forEach((k) => {
     const el = $(`[data-k="${k}"]`, root);
@@ -427,12 +427,12 @@ const SRC_TYPES = {
   yard: {
     t: 'Yard Owned',
     s: 'The yard is buying this car',
-    items: ['Vehicle details', 'Seller / supplier details', 'Buyer (yard staff or owner)', 'Price, amount paid and balance', 'Sourcing agreement'],
+    items: ['Vehicle details', 'Seller / supplier details', 'Buyer (yard staff or owner)', 'Price, amount paid and balance', 'Sourcing agreement (optional)'],
   },
   third: {
     t: 'Third-Party',
     s: 'We’re selling this car for its owner',
-    items: ['Vehicle details', 'Owner details', 'Agreed price (paid to owner after sale)', 'Signed owner agreement'],
+    items: ['Vehicle details', 'Owner details', 'Agreed price (paid to owner after sale)', 'Signed owner agreement (optional)'],
   },
 };
 function srcTypeHTML(f) {

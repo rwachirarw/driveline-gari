@@ -88,7 +88,6 @@ function sourcing_missing(array $r): array
     'color' => 'colour',
     'year' => 'year of manufacture',
     'mileage' => 'mileage',
-    'agreement_file' => 'signed agreement',
   ];
   if ($r['ownership'] === 'yard') {
     $need += [
