@@ -251,6 +251,11 @@ return [
       $d['deposit'] = $r['ownership'] === $d['ownership'] ? (float) $r['deposit'] : $d['deposit'];
       $reason = str_in($in, 'reason', 300);
       $next = array_merge($r, $d);
+      /* A new agreement is uploaded right after this call, so it counts as on file. */
+      $newFile = !empty($in['new_file']);
+      if ($newFile) {
+        $next['agreement_file'] = $next['agreement_file'] ?: 'incoming';
+      }
       if ($miss = sourcing_missing($next)) {
         fail('Still needed: ' . implode(', ', $miss) . '.');
       }
@@ -263,7 +268,7 @@ return [
           $changed[$k] = ['from' => $r[$k], 'to' => $v];
         }
       }
-      if (!$changed) {
+      if (!$changed && !$newFile) {
         fail('Nothing has changed.');
       }
       $labels = [
@@ -293,6 +298,15 @@ return [
           'to' => max(0, (float) $d['agreed_price'] - (float) $d['deposit'] - $later),
           'auto' => true,
         ];
+      }
+      if ($newFile) {
+        $show[] = [
+          'field' => 'agreement',
+          'label' => 'Sourcing Agreement',
+          'from' => $r['agreement_name'] ?: ($r['agreement_file'] ? 'Previous file' : 'None'),
+          'to' => mb_substr((string) str_in($in, 'new_file', 120), 0, 120) ?: 'New file',
+        ];
+        $changed['agreement'] = ['from' => $r['agreement_name'], 'to' => 'new file'];
       }
       $changed['_reason'] = $reason;
       return tx(function () use ($r, $d, $u, $changed, $show, $reason) {

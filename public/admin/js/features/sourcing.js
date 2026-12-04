@@ -1406,7 +1406,7 @@ function viewSourcingEdit() {
         if (m) return err(m);
         btn.disabled = true;
         try {
-          const res = await API.post('sourcing.update', { ...srcPayload(f), reason: $('#srcWhy').value.trim() });
+          const res = await API.post('sourcing.update', { ...srcPayload(f), reason: $('#srcWhy').value.trim(), new_file: f.file ? f.file.name : '' });
           await srcUpload(f);
           ui.srcEd = null;
           await loadState();
