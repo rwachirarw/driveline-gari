@@ -458,7 +458,8 @@ function reset_row(string $token): array
 const PW_HISTORY = 3;
 /** Sets a user's password: checks the rules, refuses the current or the last PW_HISTORY
     passwords, keeps the old one in the history and logs out every session of that user. */
-function set_password(int $uid, string $pass, bool $mustChange = false): void
+/** Fails when the password is too weak or is the current one or one of the last PW_HISTORY. */
+function password_acceptable(int $uid, string $pass): string
 {
   check_password_strength($pass);
   $cur = (string) val('SELECT password_hash FROM users WHERE id = ?', [$uid]);
@@ -468,6 +469,11 @@ function set_password(int $uid, string $pass, bool $mustChange = false): void
       fail('Choose a password you haven’t used recently. It can’t be your current password or one of your last ' . PW_HISTORY . '.');
     }
   }
+  return $cur;
+}
+function set_password(int $uid, string $pass, bool $mustChange = false): void
+{
+  $cur = password_acceptable($uid, $pass);
   if ($cur !== '') {
     insert('password_history', ['user_id' => $uid, 'hash' => $cur]);
     $keep = array_column(rows('SELECT id FROM password_history WHERE user_id = ? ORDER BY id DESC LIMIT ' . PW_HISTORY, [$uid]), 'id');
@@ -588,4 +594,69 @@ function password_link_mail(int $uid, string $purpose, string $byName): void
     fail('The e-mail could not be sent just now. Try again later, or set the password yourself.', 503);
   }
   audit($purpose === 'invite' ? 'user_invite' : 'password_link_sent', 'user', $uid);
+}
+
+/* ---------- a code by e-mail before a password change (Richard, 4 Dec 2026) ----------
+   Setting pw_code: 'managers' (default: owner and yard manager), 'all' or 'off'. */
+const PW_CODE_MINUTES = 10;
+const PW_CODE_TRIES = 5;
+function pw_code_needed(array $u): bool
+{
+  $mode = (string) setting('pw_code', 'managers');
+  if ($mode === 'off' || !mail_ready() || !filter_var((string) ($u['email'] ?? ''), FILTER_VALIDATE_EMAIL)) {
+    return false;
+  }
+  return $mode === 'all' || in_array($u['role'], ['owner', 'manager'], true);
+}
+/** E-mail a fresh 6-digit code; it is kept (hashed) in this session only. */
+function pw_code_send(array $u): string
+{
+  $prev = $_SESSION['pwcode'] ?? null;
+  $sends = $prev && $prev['window'] > time() - 900 ? (int) $prev['sends'] : 0;
+  if ($sends >= 5) {
+    fail('Too many codes requested. Please wait 15 minutes and try again.', 429);
+  }
+  $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+  $biz = setting('business_name', 'Car yard');
+  $first = explode(' ', (string) $u['name'])[0];
+  $sent = send_mail(
+    (string) $u['email'],
+    "$code is your $biz verification code",
+    "Hello $first,\n\nYour code to confirm the password change is:\n\n    $code\n\n" .
+      'It expires in ' . PW_CODE_MINUTES . " minutes. Don't share it with anyone; " . $biz . " staff will never ask for it.\n\n" .
+      "If you are not changing your password right now, someone may know your current password. Change it and tell the owner.\n\n$biz",
+  );
+  if (!$sent) {
+    fail('The code could not be e-mailed just now. Please try again in a minute.', 503);
+  }
+  $_SESSION['pwcode'] = [
+    'hash' => password_hash($code, PASSWORD_DEFAULT),
+    'exp' => time() + PW_CODE_MINUTES * 60,
+    'tries' => 0,
+    'uid' => (int) $u['id'],
+    'sends' => $sends + 1,
+    'window' => $prev && $prev['window'] > time() - 900 ? $prev['window'] : time(),
+  ];
+  audit('password_code_sent', 'user', (int) $u['id']);
+  [$name, $dom] = explode('@', (string) $u['email'], 2);
+  return mb_substr($name, 0, 2) . str_repeat('•', max(1, mb_strlen($name) - 2)) . '@' . $dom;
+}
+function pw_code_check(array $u, string $code): void
+{
+  $c = $_SESSION['pwcode'] ?? null;
+  if (!$c || $c['uid'] !== (int) $u['id'] || !isset($c['hash'])) {
+    fail('Ask for a new code first.', 400);
+  }
+  if ($c['exp'] < time()) {
+    fail('This code has expired. Send a new one.', 400);
+  }
+  if ($c['tries'] >= PW_CODE_TRIES) {
+    fail('Too many wrong codes. Send a new one.', 429);
+  }
+  if (!preg_match('/^\d{6}$/', $code) || !password_verify($code, $c['hash'])) {
+    $_SESSION['pwcode']['tries'] = $c['tries'] + 1;
+    $left = PW_CODE_TRIES - $c['tries'] - 1;
+    fail($left > 0 ? "That code isn't right. $left " . ($left === 1 ? 'try' : 'tries') . ' left.' : 'Too many wrong codes. Send a new one.');
+  }
+  unset($_SESSION['pwcode']['hash']);
 }

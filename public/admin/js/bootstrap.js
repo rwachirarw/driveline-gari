@@ -24,6 +24,8 @@
     App.business = m.business;
     App.location = m.location || '';
     App.mail = !!m.mail;
+    App.pwCode = m.pw_code || 'managers';
+    App.pwCodeMe = !!m.pw_code_me;
     if (m.user) {
       await loadState();
     }

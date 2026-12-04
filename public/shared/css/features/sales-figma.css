@@ -649,3 +649,13 @@ small .o, span.o { color: #b45309; }
 .upw-o span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .upw-o small { font-size: 12px; font-weight: 400; }
 @media (max-width: 640px) { .upw-o { grid-template-columns: 1fr; } }
+/* Password change: e-mailed code */
+.pwcode p { margin: 0 0 12px; }
+.pwcode-in { display: block; width: 100%; max-width: 260px; margin: 6px auto 8px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 10px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; }
+.pwcode-in:focus { border-color: #c8102e; outline: 2px solid #fde2e2; }
+.pwcode .err { text-align: center; min-height: 18px; }
+.pwcode .muted { text-align: center; font-size: 12.5px; margin-top: 6px; }
+.pwcset { border-top: 1px solid #eef0f3; display: flex; flex-direction: column; gap: 6px; }
+.pwcset > b { display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
+.pwcset > b svg { width: 16px; height: 16px; color: #c8102e; }
+.pwcset .rchips { margin-top: 4px; }

@@ -207,6 +207,12 @@ function viewSettingsUsers() {
             <td>${setToggle('act' + u.id, u.active == 1, !isOwner() || u.id === App.me.id || !list)}</td><td class="c">${isOwner() && list ? `<button type="button" class="ib plain" data-u="${u.id}" title="More" aria-label="More for ${esc(u.name)}">${IC.dots}</button>` : ''}</td></tr>`
           )
           .join('')}</tbody></table>
+        ${
+          App.mail
+            ? `<div class="ipb pwcset"><b>${IC.mail} Confirm password changes with an e-mailed code</b><small class="muted">Before a password changes, a 6-digit code is e-mailed to the account and must be entered.</small>
+          <div class="rchips">${[['managers', 'Owner & Yard Manager'], ['all', 'All users'], ['off', 'Off']].map(([k, l]) => `<button type="button" class="${App.pwCode === k ? 'on' : ''}" data-pwc="${k}" ${isOwner() ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`
+            : ''
+        }
         <div class="ipb"><div class="hint info">${App.mail ? 'New users get an e-mail link to choose their own password. Everyone gets an e-mail when their password changes.' : 'New users log in with their e-mail and the first password you set, then must choose their own.'} Disabled users keep their history.</div></div>
       </div>
       <div class="panel rh">${panelH(IC.shieldCheck, 'Role Permissions')}
@@ -232,6 +238,20 @@ function viewSettingsUsers() {
           })
       );
       if ($('#suAdd')) $('#suAdd').onclick = () => setUserModal(null);
+      $$('[data-pwc]').forEach(
+        (b) =>
+          (b.onclick = async () => {
+            if (b.classList.contains('on')) return;
+            try {
+              await API.post('settings.pw_code', { mode: b.dataset.pwc });
+              App.pwCode = b.dataset.pwc;
+              render();
+              toast(b.dataset.pwc === 'off' ? 'Password changes no longer need a code' : `Code required for ${b.textContent.toLowerCase()}`);
+            } catch (x) {
+              toast(x.message, true);
+            }
+          })
+      );
       $$('[name^="act"]').forEach(
         (c) =>
           (c.onchange = async () => {

@@ -193,6 +193,49 @@ function bindLogin() {
   };
 }
 /* ---------- Change Password (a page of its own; opened from the menu under your name) ---------- */
+/** Step 2 of a password change for accounts that need it: the 6-digit code e-mailed to them. */
+function pwCodeModal(sent, body) {
+  modal(
+    `<span class="mh-ic">${IC.mail}</span><span class="mh-t"><b>Check Your E-mail</b><small>Confirm it’s you</small></span>`,
+    `<div class="pwcode"><p>We sent a 6-digit code to <b>${esc(sent.to || 'your e-mail')}</b>. It expires in ${sent.minutes || 10} minutes.</p>
+      <input id="pcC" class="pwcode-in" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="••••••" aria-label="6-digit code">
+      <div class="err" id="pcE" role="alert"></div>
+      <p class="muted">Didn’t get it? Check Spam/Junk, or <a href="#" id="pcR">send a new code</a>.</p></div>`,
+    [
+      { label: 'Cancel', cls: 'f-left' },
+      {
+        label: `${IC.check} Confirm & Update`,
+        cls: 'primary red',
+        fn: async (bg) => {
+          const code = $('#pcC', bg).value.replace(/\D/g, '');
+          if (code.length !== 6) throw new Error('Enter the 6-digit code from the e-mail.');
+          const res = await API.post('auth.password', { ...body, code });
+          API.csrf = res.csrf;
+          setTimeout(pwDone, 0);
+        },
+      },
+    ]
+  );
+  const bg = $$('.modal-bg').pop(),
+    inp = $('#pcC', bg);
+  inp.focus();
+  inp.oninput = () => {
+    inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
+    if (inp.value.length === 6) $('.primary', bg)?.click();
+  };
+  $('#pcR', bg).onclick = async (e) => {
+    e.preventDefault();
+    $('#pcE', bg).textContent = '';
+    try {
+      const r = await API.post('auth.password', body);
+      toast(`New code sent to ${esc(r.to || 'your e-mail')}`);
+      inp.value = '';
+      inp.focus();
+    } catch (x) {
+      $('#pcE', bg).textContent = x.message;
+    }
+  };
+}
 function viewChangePassword() {
   const forced = App.me.must_change,
     eye = (id) => `<button type="button" class="lg-eye" data-eye="${id}" aria-label="Show password">${IC.eye}</button>`,
@@ -218,6 +261,7 @@ function viewChangePassword() {
         <ul class="setap pwnote">
           <li>${IC.shield}<span><b>You’ll log in again.</b> After saving, you are logged out here and log in with the new password.</span></li>
           <li>${IC.shield}<span><b>Other devices are logged out.</b> Any phone or computer still logged in to your account is logged out too.</span></li>
+          ${App.pwCodeMe ? `<li>${IC.mail}<span><b>We’ll e-mail you a code.</b> To confirm it’s really you, enter the 6-digit code sent to ${esc(App.me.email || 'your e-mail')}.</span></li>` : ''}
           <li>${IC.shield}<span><b>No old passwords.</b> You can’t reuse your current password or any of your last 3.</span></li>
           <li>${IC.shield}<span><b>Forgot your current password?</b> Log out and use “Forgot password?” on the login page.</span></li>
         </ul>
@@ -257,6 +301,10 @@ function viewChangePassword() {
         btn.disabled = true;
         try {
           const res = await API.post('auth.password', { current: c.value, new: n.value, confirm: r.value });
+          if (res.code_sent) {
+            btn.disabled = false;
+            return pwCodeModal(res, { current: c.value, new: n.value, confirm: r.value });
+          }
           API.csrf = res.csrf;
           pwDone();
         } catch (x) {

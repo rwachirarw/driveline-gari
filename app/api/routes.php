@@ -144,6 +144,8 @@ return [
         'business' => setting('business_name', 'Car yard'),
         'location' => setting('location', ''),
         'mail' => $u && $u['role'] === 'owner' ? mail_ready() : null,
+        'pw_code' => $u && $u['role'] === 'owner' ? setting('pw_code', 'managers') : null,
+        'pw_code_me' => $u ? pw_code_needed($u) : false,
       ];
     },
   ],
@@ -201,6 +203,15 @@ return [
       }
       if ((string) ($in['new'] ?? '') !== (string) ($in['confirm'] ?? $in['new'] ?? '')) {
         fail('The new passwords do not match.');
+      }
+      if (pw_code_needed($u)) {
+        $code = preg_replace('/\D/', '', (string) ($in['code'] ?? ''));
+        if ($code === '') {
+          // check the new password first, so a code is only sent for a change that can go through
+          password_acceptable((int) $u['id'], (string) ($in['new'] ?? ''));
+          return ['code_sent' => true, 'to' => pw_code_send($u), 'minutes' => PW_CODE_MINUTES];
+        }
+        pw_code_check($u, $code);
       }
       set_password($u['id'], (string) ($in['new'] ?? ''));
       audit('password_change', 'user', $u['id']);
@@ -1895,6 +1906,21 @@ return [
   ],
   /* E-mail a user a one-time link to set their password: a new invitation for someone who has
      not set one yet, otherwise a reset link (their current password works until they use it). */
+  /* Who must confirm a password change with an e-mailed code: off, managers (owner and yard
+     manager) or all users. */
+  'settings.pw_code' => [
+    'POST',
+    function ($in) {
+      require_user('owner');
+      $v = (string) ($in['mode'] ?? '');
+      if (!in_array($v, ['off', 'managers', 'all'], true)) {
+        fail('Choose who needs a code.');
+      }
+      set_setting('pw_code', $v);
+      audit('settings_pw_code', null, null, ['mode' => $v]);
+      return ['ok' => true];
+    },
+  ],
   'users.send_link' => [
     'POST',
     function ($in) {
