@@ -162,3 +162,5 @@ label.field > * {
 
 /* Safety net: an icon inside small text never renders at full width if its own rule is missing. Any class rule overrides this. */
 small > svg { width: 14px; height: 14px; flex: none; vertical-align: -2px; }
+/* Safety net for icons placed straight into hint and note banners. More specific rules still win. */
+.hint > svg, .done-note > svg, .ferr > svg, .shint > svg, .muted > svg { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
