@@ -144,11 +144,11 @@
 }
 .topbar {
   position: relative;
-  height: 96px;
+  /* yard at sunset, from the Figma header (Update Status page). The height follows the width
+     (as in the Figma, the 16:1 photo is drawn at 12:1) so the whole scene shows: showroom, three cars, evening sky. 26px sit under the sheet. */
+  height: clamp(84px, calc((100vw - 248px) / 12 + 26px), 176px);
   flex: none;
-  background:
-    linear-gradient(180deg, rgba(16, 21, 34, 0) 55%, rgba(16, 21, 34, 0.35)),
-    url('../../assets/login-bg.jpg') center 64% / cover no-repeat;
+  background: #1d1b24 url('../../assets/yard-banner.jpg?v=1') left top / 100% calc(100% - 26px) no-repeat;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -426,8 +426,10 @@
     display: none;
   }
   .topbar {
-    height: 70px;
+    height: 84px;
     padding: 10px 12px;
+    background-size: cover;
+    background-position: 32% 0;
   }
   .userbox .me-n {
     display: none;
