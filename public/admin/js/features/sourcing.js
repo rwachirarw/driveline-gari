@@ -50,6 +50,13 @@ const srcMonth = (p) =>
 /** 06 Nov 2026 (the browser's en-GB short month gives "Sept"). */
 const srcDate = (s) => (s ? `${String(s).slice(8, 10)} ${srcMonth(String(s).slice(0, 7))}` : '—');
 const srcTrans = (t) => ({ automatic: 'Automatic', manual: 'Manual', cvt: 'CVT' })[t] || t || '';
+// The server sends {automatic: 'Automatic', ...}; accept a plain list too.
+const srcTransOpts = () => {
+  const t = S().sourcing_transmissions;
+  if (Array.isArray(t) && t.length) return t.map((k) => [k, srcTrans(k)]);
+  if (t && typeof t === 'object' && Object.keys(t).length) return Object.entries(t).map(([k, v]) => [k, v || srcTrans(k)]);
+  return ['automatic', 'manual', 'cvt'].map((k) => [k, srcTrans(k)]);
+};
 const srcKm = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US') + ' km');
 const srcSold = () => srcList().filter((r) => ['pending', 'approved'].includes(r.status));
 
@@ -166,7 +173,7 @@ function srcFieldsHTML(f, edit) {
       ${radios('location', 'Vehicle Location', [['yard', 'In Yard'], ['offsite', 'Offsite']])}
       <label class="sf" data-k="mileage">${lab('mileage', 'Mileage (km)')}<span class="kes km"><input name="mileage" inputmode="numeric" value="${d.mileage != null && d.mileage !== '' ? esc(K(d.mileage).replace(/\.00$/, '')) : ''}" placeholder="e.g. 85,000"><b>km</b></span></label>
       <label class="sf" data-k="sourcing_date">${lab('sourcing_date', 'Sourcing Date')}<input type="date" name="sourcing_date" value="${esc(d.sourcing_date || S().today)}" max="${S().today}"></label>
-      ${sel('transmission', 'Transmission', (S().sourcing_transmissions || ['automatic', 'manual', 'cvt']).map((t) => [t, srcTrans(t)]), 'Select transmission', false)}
+      ${sel('transmission', 'Transmission', srcTransOpts(), 'Select transmission', false)}
     </div>
     <datalist id="srcColours">${COLOURS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
     ${
