@@ -295,6 +295,7 @@ function setUserModal(u, pwOnly) {
         label: `${IC.check} Save User`,
         cls: 'primary red',
         fn: async (bg) => {
+          if (dupBlocked(bg)) throw new Error(dupBlocked(bg));
           await API.post('users.save', { id: u ? u.id : '', name: $('#uN', bg).value, email: $('#uE', bg).value, phone: $('#uP', bg).value, role: $('#uR', bg).value, password: $('#uW', bg).value, active: $('#uA', bg).checked ? 1 : '' });
           ui.setUsers = null;
           await loadState();
@@ -305,6 +306,17 @@ function setUserModal(u, pwOnly) {
     ],
     'wide'
   );
+  const bg = $$('.modal-bg').pop();
+  dupWatch(bg, {
+    uP: (v) => {
+      const o = (ui.setUsers || S().users || []).find((x) => (!u || x.id !== u.id) && dupKey(x.phone) && dupKey(x.phone) === dupKey(v));
+      return o ? { kind: 'warn', msg: `<b>${esc(o.name)}</b> already uses this phone number.` } : null;
+    },
+    uE: (v) => {
+      const o = (ui.setUsers || []).find((x) => (!u || x.id !== u.id) && String(x.email || '').toLowerCase() === v.trim().toLowerCase());
+      return o ? { kind: 'bad', msg: `<b>${esc(o.name)}</b> already logs in with this email.` } : null;
+    },
+  });
 }
 
 /* ---------- Sales Rules ---------- */

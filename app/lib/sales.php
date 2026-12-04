@@ -124,7 +124,8 @@ function customer_input(array $in, string $pre = ''): array
 /** Another customer with this phone or national ID, if any. */
 function customer_clash(array $d, ?int $self = null): ?string
 {
-  foreach (['phone' => 'phone number', 'id_no' => 'national ID'] as $k => $l) {
+  // phone numbers can be shared (a couple, a company line), so only ID and KRA PIN must be unique
+  foreach (['id_no' => 'national ID', 'kra' => 'KRA PIN'] as $k => $l) {
     if (!$d[$k]) {
       continue;
     }
@@ -148,8 +149,20 @@ function customer_for_sale(array $in, array $u): int
     'address' => str_in($in, 'buyer_address', 160),
   ];
   $c = $id ? row('SELECT * FROM customers WHERE id = ? AND deleted_at IS NULL', [$id]) : null;
+  // an existing customer: same National ID, else same phone and same name
+  if (!$c && $d['id_no']) {
+    $c = row('SELECT * FROM customers WHERE id_no = ? AND deleted_at IS NULL LIMIT 1', [$d['id_no']]);
+  }
   if (!$c) {
-    $c = row('SELECT * FROM customers WHERE phone = ? AND deleted_at IS NULL LIMIT 1', [$d['phone']]);
+    $c = row('SELECT * FROM customers WHERE phone = ? AND name = ? AND deleted_at IS NULL LIMIT 1', [$d['phone'], $d['name']]);
+  }
+  if ($c) {
+    // the ID or KRA PIN typed for the buyer must not belong to a different customer
+    if ($m = customer_clash($d, (int) $c['id'])) {
+      fail($m);
+    }
+  } elseif ($m = customer_clash($d)) {
+    fail($m);
   }
   if ($c) {
     $fill = [];

@@ -128,23 +128,26 @@ function sourcing_missing(array $r): array
 /** A message when the same vehicle is already in the yard or in another sourcing record. */
 function sourcing_duplicate(array $r): ?string
 {
-  foreach (['plate' => 'Registration', 'chassis' => 'Chassis number'] as $col => $label) {
+  foreach (['plate' => 'Registration', 'chassis' => 'Chassis number', 'engine_no' => 'Engine number', 'logbook_no' => 'Logbook number'] as $col => $label) {
     $v = trim((string) ($r[$col] ?? ''));
     if ($v === '') {
       continue;
     }
-    $c = row(
-      "SELECT stock_no FROM cars WHERE $col = ? AND deleted_at IS NULL AND status <> 'sold' AND id <> ?",
-      [$v, (int) ($r['car_id'] ?? 0)],
-    );
+    // compare without spaces or dashes and in capitals, so "KDA 118Q" and "kda118q" match
+    $norm = fn($x) => "REPLACE(REPLACE(UPPER($x), ' ', ''), '-', '')";
+    $key = strtoupper(str_replace([' ', '-'], '', $v));
+    $c = $col === 'plate' || column_exists('cars', $col) ? row(
+      'SELECT stock_no FROM cars WHERE ' . $norm($col) . " = ? AND deleted_at IS NULL AND status <> 'sold' AND id <> ?",
+      [$key, (int) ($r['car_id'] ?? 0)],
+    ) : null;
     if ($c) {
       return "$label $v is already in the vehicle register" .
         ($c['stock_no'] ? " ({$c['stock_no']})" : '') .
         '.';
     }
     $o = row(
-      "SELECT id FROM sourcings WHERE $col = ? AND deleted_at IS NULL AND status = 'pending' AND id <> ?",
-      [$v, (int) ($r['id'] ?? 0)],
+      'SELECT id FROM sourcings WHERE ' . $norm($col) . " = ? AND deleted_at IS NULL AND status = 'pending' AND id <> ?",
+      [$key, (int) ($r['id'] ?? 0)],
     );
     if ($o) {
       return "$label $v is already on sourcing record " . sourcing_ref((int) $o['id']) . '.';

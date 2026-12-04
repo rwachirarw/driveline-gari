@@ -232,9 +232,10 @@ function viewCustomerAdd() {
       ph.oninput = () => {
         const p = ph.value.replace(/\D/g, '').slice(-9),
           hit = p.length === 9 && (S().customers || []).find((u) => u.id !== f.id && (u.phone || '').replace(/\D/g, '').endsWith(p));
-        $('#cuPm').innerHTML = hit ? `<span class="r">${esc(hit.name)} (${esc(hit.ref)}) already has this number</span>` : p.length === 9 ? '<span class="g">✓ No other customer has this number</span>' : '';
+        $('#cuPm').innerHTML = hit ? `<span class="o">${esc(hit.name)} (${esc(hit.ref)}) also uses this number. That’s fine if they share a phone.</span>` : p.length === 9 ? '<span class="g">✓ No other customer has this number</span>' : '';
       };
       ph.oninput();
+      dupWatch(root, { id_no: (v) => dupCustomer('id_no', v, f.id), kra: (v) => dupCustomer('kra', v, f.id) });
       let pickFor = null;
       $$('[data-up]').forEach(
         (b) =>
@@ -269,6 +270,7 @@ function viewCustomerAdd() {
         const need = [['name', 'full name'], ['phone', 'phone number'], ['id_no', 'national ID'], ['address', 'physical address'], ['town', 'town'], ['county', 'county']].filter(([k]) => !String(d[k] || '').trim()).map((x) => x[1]);
         if (d.kin_name && (!d.kin_relation || !d.kin_phone)) need.push('the next of kin’s relationship and phone');
         if (need.length) return err(`Please fill in ${need.join(', ')}.`);
+        if (dupBlocked(root)) return err(esc(dupBlocked(root)));
         btn.disabled = true;
         try {
           const payload = { ...d, id: f.id || '', postal: [d.postal, d.postal_code].filter(Boolean).join(' ').trim() };

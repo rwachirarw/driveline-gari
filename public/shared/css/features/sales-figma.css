@@ -628,3 +628,15 @@
 .lg-ok { display: flex; align-items: center; gap: 8px; background: #ecfdf3; border: 1px solid #bbe5c9; color: #15803d; border-radius: 8px; padding: 9px 12px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .lg-ok svg { width: 16px; height: 16px; flex: none; }
 @media (max-width: 900px) { .pwg { grid-template-columns: 1fr; } }
+
+/* ---------- duplicate notes under fields ---------- */
+.dupn { font-style: normal !important; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; font-weight: 500; line-height: 1.35; margin-top: 4px; }
+.dupn svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.dupn.bad { color: #c8102e; }
+.dupn.warn { color: #92400e; }
+.dupn a { color: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+.dupbad input, .dupbad select { border-color: #e02424 !important; background: #fff8f8 !important; }
+small .o, span.o { color: #b45309; }
+.done-ic.warn { background: #fff4e5; color: #d97706; box-shadow: 0 0 0 8px #fffaf0; }
+.done-ic.warn svg { width: 30px; height: 30px; }
+.idlec { font-size: 40px; font-weight: 800; color: #c8102e; letter-spacing: 1px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }

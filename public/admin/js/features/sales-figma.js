@@ -340,7 +340,7 @@ function slFigures(f) {
     c = f.car ? car(f.car) : null,
     hold = slHold(c),
     price = num(slMoney(d.price)),
-    ask = c ? num(c.ask_price) : 0,
+    ask = c ? num((c.ask ?? c.ask_price)) : 0,
     dep = hold ? num(hold.paid) : 0,
     now = num(slMoney(d.amount)),
     bal = Math.max(0, price - dep - now),
@@ -521,7 +521,7 @@ function bindSalesNew() {
       slCollect(f);
       f.car = c.id;
       f.carErr = '';
-      if (!f.d.price && c.ask_price) f.d.price = String(c.ask_price);
+      if (!f.d.price && (c.ask ?? c.ask_price)) f.d.price = String((c.ask ?? c.ask_price));
       // a reserved car: fill the customer from the reservation
       const hold = slHold(c),
         who = (hold && hold.buyer_name) || c.reserved_for;
@@ -539,6 +539,10 @@ function bindSalesNew() {
       f.car = null;
       render();
     };
+  dupWatch(root, {
+    buyer_id_no: (v) => dupCustomer('id_no', v, f.d.customer_id, (cu) => (slCollect(f), slPickCustomer(f, cu), render())),
+    buyer_kra: (v) => dupCustomer('kra', v, f.d.customer_id, (cu) => (slCollect(f), slPickCustomer(f, cu), render())),
+  });
   $('#slCustIn').onchange = (e) => {
     const v = e.target.value.trim().toLowerCase(),
       cu = (S().customers || []).find((u) => u.name.toLowerCase() === v || (u.phone || '').replace(/\s/g, '') === v.replace(/\s/g, ''));
@@ -614,6 +618,7 @@ function bindSalesNew() {
     if (d.type === 'cash' && x.bal && !d.balance_due) need.push('the date the balance is due');
     if (!f.file) need.push('the signed sale agreement');
     if (need.length) return err(`Please add ${need.join(', ')}.`);
+    if (dupBlocked(root)) return err(esc(dupBlocked(root)));
     if (x.now + x.dep > x.price) return err('The amount paid is more than the selling price.');
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -729,6 +734,7 @@ function custQuickAdd(name, onSaved) {
           fn: async (bg) => {
             const v = (id) => $(id, bg).value.trim();
             if (!v('#qN') || !v('#qP') || !v('#qI')) throw new Error('Enter the full name, phone number and national ID.');
+            if (dupBlocked(bg)) throw new Error(dupBlocked(bg));
             const r = await API.post('customers.save', { name: v('#qN'), phone: v('#qP'), id_no: v('#qI'), kra: v('#qK').toUpperCase(), email: v('#qE'), phone2: v('#qP2'), address: v('#qA'), heard_from: v('#qH') });
             await loadState();
             onSaved(slCust(r.id));
@@ -742,6 +748,7 @@ function custQuickAdd(name, onSaved) {
       hit = p.length === 9 && (S_.customers || []).find((u) => (u.phone || '').replace(/\D/g, '').endsWith(p));
     $('#qPm', bg).innerHTML = hit ? `<span class="r">Already a customer: ${esc(hit.name)} (${esc(hit.ref)})</span>` : p.length === 9 ? 'No existing customer with this number' : '';
   };
+  dupWatch(bg, { qI: (v) => dupCustomer('id_no', v, null, (c) => (bg._close(), onSaved(c))), qK: (v) => dupCustomer('kra', v, null, (c) => (bg._close(), onSaved(c))) });
   $('#qN', bg).focus();
 }
 
@@ -789,7 +796,7 @@ function viewSalesView() {
     paidN = ins.filter((i) => i.done).length,
     next = ins.find((i) => !i.done),
     owe = num(s.balance) > 0,
-    ask = num(c.ask_price),
+    ask = num((c.ask ?? c.ask_price)),
     disc = ask && s.price ? ask - num(s.price) : 0,
     photo = invPhoto(c, 'front'),
     row = (a, b, cls = '') => `<div class="slr ${cls}"><span>${a}</span><b>${b}</b></div>`,

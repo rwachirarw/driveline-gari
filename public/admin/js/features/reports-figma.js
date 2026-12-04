@@ -89,7 +89,7 @@ function viewReportSales() {
     prevR = F.per === 'month' ? invRange('last') : null,
     prev = prevR ? slList().filter((s) => (s.date || '') >= prevR[0] && (s.date || '') <= prevR[1]) : null,
     value = sum(all.map((s) => num(s.price))),
-    ask = (s) => num((car(s.car_id) || {}).ask_price),
+    ask = (s) => num(((car(s.car_id) || {}).ask ?? (car(s.car_id) || {}).ask_price)),
     disc = sum(all.map((s) => Math.max(0, ask(s) - num(s.price)))),
     asks = sum(all.map(ask)),
     by = (t) => all.filter((s) => s.type === t),
@@ -235,7 +235,7 @@ function viewReportStock() {
       ['loc', 'Location', [['', 'All locations'], ['yard', 'In yard'], ['offsite', 'Offsite']], F.loc],
       ['src', 'Source', [['', 'All sources'], ['yard', 'Yard-owned'], ['third', 'Third-party']], F.src],
     ])}
-      <div class="rptiles">${rpTile('dark', 'Cars in Yard', cars.length, `KES ${slShort(sum(cars.map((c) => num(c.ask_price))))} at asking price`)}${rpTile('green', 'Ready to Sell', cars.filter((c) => c.status === 'available').length, `Available · ${cars.filter((c) => c.status === 'reserved').length} more reserved`)}${rpTile('amber', 'Not Ready', cars.filter((c) => !ready(c)).length, 'Inspection or repairs')}${rpTile('late', 'Over 90 Days', over90.length, `KES ${slShort(sum(over90.map(cost)))} tied up (cost)`)}</div>
+      <div class="rptiles">${rpTile('dark', 'Cars in Yard', cars.length, `KES ${slShort(sum(cars.map((c) => num((c.ask ?? c.ask_price)))))} at asking price`)}${rpTile('green', 'Ready to Sell', cars.filter((c) => c.status === 'available').length, `Available · ${cars.filter((c) => c.status === 'reserved').length} more reserved`)}${rpTile('amber', 'Not Ready', cars.filter((c) => !ready(c)).length, 'Inspection or repairs')}${rpTile('late', 'Over 90 Days', over90.length, `KES ${slShort(sum(over90.map(cost)))} tied up (cost)`)}</div>
       <div class="sldash">
         <div class="panel">${panelH(IC.chart, 'Cars in Yard by Make')}<div class="chart-box"><canvas id="rpC"></canvas></div></div>
         <div class="panel">${panelH(IC.clock, 'Days in Yard')}<div class="ipb">${rpHbars(bk.map(([l, v, c]) => [l, v, c, pl(v, 'car')]), Math.max(1, ...bk.map((x) => x[1])))}
@@ -246,13 +246,13 @@ function viewReportStock() {
           .map((c) => {
             const a = act(c),
               st = invStage(c);
-            return `<tr><td><a href="#" class="sref" data-car="${c.id}">${esc(c.stock_no || '')}</a></td><td><b>${esc(c.plate || '')} ${esc(c.model || '')}</b></td><td>${c.year || '—'}</td><td class="${st === 'available' ? 'g2' : st === 'reserved' ? 'b2' : 'o2'}"><b>${INV_STAGE[st][0]}</b></td><td>${srcDate(c.in_date)}</td><td class="ra r2"><b>${days(c)}</b></td>${isMgr() ? `<td class="ra">${cost(c) ? K(cost(c)) : '—'}</td>` : ''}<td class="ra">${num(c.ask_price) ? K(c.ask_price) : '—'}</td><td class="${a[1]}"><b>${a[0]}</b></td></tr>`;
+            return `<tr><td><a href="#" class="sref" data-car="${c.id}">${esc(c.stock_no || '')}</a></td><td><b>${esc(c.plate || '')} ${esc(c.model || '')}</b></td><td>${c.year || '—'}</td><td class="${st === 'available' ? 'g2' : st === 'reserved' ? 'b2' : 'o2'}"><b>${INV_STAGE[st][0]}</b></td><td>${srcDate(c.in_date)}</td><td class="ra r2"><b>${days(c)}</b></td>${isMgr() ? `<td class="ra">${cost(c) ? K(cost(c)) : '—'}</td>` : ''}<td class="ra">${num((c.ask ?? c.ask_price)) ? K((c.ask ?? c.ask_price)) : '—'}</td><td class="${a[1]}"><b>${a[0]}</b></td></tr>`;
           })
-          .join('')}</tbody><tfoot><tr><td colspan="6"><b>Over 90 days: ${pl(over90.length, 'car')}</b></td>${isMgr() ? `<td class="ra"><b>${K(sum(over90.map(cost)))}</b></td>` : ''}<td class="ra"><b>${K(sum(over90.map((c) => num(c.ask_price))))}</b></td><td></td></tr></tfoot></table></div>` : '<div class="empty">No car has been in the yard over 60 days.</div>'}
+          .join('')}</tbody><tfoot><tr><td colspan="6"><b>Over 90 days: ${pl(over90.length, 'car')}</b></td>${isMgr() ? `<td class="ra"><b>${K(sum(over90.map(cost)))}</b></td>` : ''}<td class="ra"><b>${K(sum(over90.map((c) => num((c.ask ?? c.ask_price)))))}</b></td><td></td></tr></tfoot></table></div>` : '<div class="empty">No car has been in the yard over 60 days.</div>'}
       </div>`,
     bind: () => {
       rpBind('rpK', ['st', 'make', 'loc', 'src'], () =>
-        rpCSV('Stock_Report', [['Stock No.', 'Reg. No.', 'Vehicle', 'Year', 'Status', 'Arrived', 'Days', 'Cost', 'Asking']].concat(cars.map((c) => [c.stock_no, c.plate, invName(c), c.year, INV_STAGE[invStage(c)][0], c.in_date, days(c), isMgr() ? cost(c) : '', c.ask_price])))
+        rpCSV('Stock_Report', [['Stock No.', 'Reg. No.', 'Vehicle', 'Year', 'Status', 'Arrived', 'Days', 'Cost', 'Asking']].concat(cars.map((c) => [c.stock_no, c.plate, invName(c), c.year, INV_STAGE[invStage(c)][0], c.in_date, days(c), isMgr() ? cost(c) : '', (c.ask ?? c.ask_price)])))
       );
       $$('[data-car]').forEach(
         (a) =>

@@ -293,6 +293,7 @@ function srcValidate(root, f, needFile = true) {
     );
   if (dup)
     return `This vehicle is already in the register: ${esc(carName(dup))} ${esc(dup.plate || '')} (${esc(dup.stock_no || '')}).`;
+  if (typeof dupBlocked === 'function' && dupBlocked(root)) return esc(dupBlocked(root));
   return '';
 }
 /** The record as the API expects it. */
@@ -410,6 +411,7 @@ function bindSrcFields(root, f, onErr) {
     slot.classList.remove('over');
     take(e.dataTransfer.files[0]);
   });
+  if (typeof srcDupWatch === 'function') srcDupWatch(root, f);
 }
 
 /* ---------- Add Sourced Vehicle (Figma, 1 Dec 2026) ----------

@@ -10,7 +10,9 @@ function is_https(): bool
     ($_SERVER['SERVER_PORT'] ?? '') == 443;
 }
 
-const REMEMBER_DAYS = 30;
+const REMEMBER_DAYS = 7;
+/** Logged out after this many seconds without activity (unless "Remember me" was ticked). */
+const SESSION_IDLE = 3600;
 function start_session(): void
 {
   // own folder, so the host's session clean-up does not sign people out early
@@ -32,8 +34,9 @@ function start_session(): void
   ]);
   ini_set('session.use_strict_mode', '1');
   session_start();
-  $idle = !empty($_SESSION['remember']) ? REMEMBER_DAYS * 86400 : 8 * 3600;
+  $idle = !empty($_SESSION['remember']) ? REMEMBER_DAYS * 86400 : SESSION_IDLE;
   if (!empty($_SESSION['uid']) && time() - ($_SESSION['last'] ?? 0) > $idle) {
+    $GLOBALS['__expired'] = true;
     $_SESSION = [];
     session_regenerate_id(true);
   }
@@ -45,7 +48,7 @@ function start_session(): void
     remember_cookie();
   }
 }
-/** Keeps the sign-in cookie for 30 days (sliding) when "Remember me" was ticked. */
+/** Keeps the login cookie for REMEMBER_DAYS days (sliding) when "Remember me" was ticked. */
 function remember_cookie(): void
 {
   setcookie(session_name(), session_id(), [
@@ -88,6 +91,8 @@ function current_user(): ?array
       $u['id'] = (int) $u['id'];
       $_SESSION['pwv'] ??= (int) $u['pw_version'];
       $u['must_change'] = (bool) $u['must_change'];
+      // seconds without activity before logout; 0 when "Remember me" keeps the session
+      $u['idle'] = !empty($_SESSION['remember']) ? 0 : SESSION_IDLE;
       unset($u['pw_version']);
     }
   }
@@ -100,6 +105,9 @@ function require_user(?string $level = null): array
   if (!$u) {
     if (!empty($GLOBALS['__disabled'])) {
       fail(disabled_message($GLOBALS['__disabled']), 401);
+    }
+    if (!empty($GLOBALS['__expired'])) {
+      fail('You were logged out after ' . intdiv(SESSION_IDLE, 60) . ' minutes without activity. Please log in again.', 401);
     }
     if (!empty($GLOBALS['__pwchanged'])) {
       fail('Your password was changed. Please log in again with the new password.', 401);
