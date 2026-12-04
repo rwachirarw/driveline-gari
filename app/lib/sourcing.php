@@ -82,12 +82,7 @@ function sourcing_missing(array $r): array
     'plate' => 'registration number',
     'make' => 'vehicle make',
     'model' => 'model',
-    'chassis' => 'chassis number',
-    'engine_no' => 'engine number',
-    'logbook_no' => 'logbook number',
     'color' => 'colour',
-    'year' => 'year of manufacture',
-    'mileage' => 'mileage',
   ];
   if ($r['ownership'] === 'yard') {
     $need += [

@@ -104,13 +104,8 @@ const SRC_REQUIRED = {
   make: 'make',
   model: 'model',
   color: 'colour',
-  chassis: 'chassis number',
-  engine_no: 'engine number',
-  logbook_no: 'log book number',
   ownership: 'ownership',
   location: 'vehicle location',
-  year: 'year of manufacture',
-  mileage: 'mileage',
   sourcing_date: 'sourcing date',
   agreed_price: 'agreed price',
 };
