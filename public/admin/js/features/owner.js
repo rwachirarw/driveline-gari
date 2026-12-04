@@ -2,7 +2,7 @@
 function viewStaff() {
   return {
     title: 'Staff',
-    sub: 'Who can sign in and what they can see',
+    sub: 'Who can log in and what they can see',
     tools: `<button class="btn primary" id="addU">${IC.plus} Add a person</button>`,
     html: `<div class="card" id="uBox"><div class="loading">Loading…</div></div>
       <div class="hint"><b>Owner</b>: everything. <b>Manager</b>: stock with buying prices and costs, sales, instalments, logbook loans, reports. <b>Sales</b>: stock (without buying prices or profit), photos, reserving and selling, recording instalments and logbook steps.</div>`,
@@ -25,7 +25,7 @@ function viewStaff() {
 function userForm(u) {
   modal(
     u ? 'Edit ' + esc(u.name) : 'Add a person',
-    `<div class="form-grid"><label class="field">Full name<input id="uN" value="${esc(u && u.name)}"></label><label class="field">Email (to sign in)<input type="email" id="uE" value="${esc(u && u.email)}"></label>
+    `<div class="form-grid"><label class="field">Full name<input id="uN" value="${esc(u && u.name)}"></label><label class="field">Email (to log in)<input type="email" id="uE" value="${esc(u && u.email)}"></label>
       <label class="field">Phone<input id="uP" value="${esc(u && u.phone)}"></label><label class="field">Role<select id="uR">${[
         ['sales', 'Sales'],
         ['manager', 'Manager'],
@@ -37,7 +37,7 @@ function userForm(u) {
         )
         .join('')}</select></label>
       <label class="field" style="grid-column:1/-1">${u ? 'New password (leave blank to keep)' : 'First password (8+ characters, letters and numbers)'}<input type="password" id="uPw" autocomplete="new-password"></label></div>
-    ${u ? `<label class="switch"><input type="checkbox" id="uA" ${u.active == 1 ? 'checked' : ''}> Can sign in</label>` : ''}<div class="muted" style="font-size:12px">Give the password to the person yourself; they can change it after signing in.</div>`,
+    ${u ? `<label class="switch"><input type="checkbox" id="uA" ${u.active == 1 ? 'checked' : ''}> Can log in</label>` : ''}<div class="muted" style="font-size:12px">Give the password to the person yourself; they can change it after logging in.</div>`,
     [
       { label: 'Cancel' },
       {
@@ -94,8 +94,8 @@ function viewSettings() {
   };
 }
 const ACT = {
-  login: 'Signed in',
-  logout: 'Signed out',
+  login: 'Logged in',
+  logout: 'Logged out',
   car_add: 'Added a car',
   car_update: 'Edited a car',
   car_status: 'Changed car status',

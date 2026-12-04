@@ -68,7 +68,14 @@ function current_user(): ?array
     $u = row('SELECT id, name, email, phone, role, active FROM users WHERE id = ?', [
       $_SESSION['uid'],
     ]);
-    if (!$u || !$u['active']) {
+    if ($u && !$u['active']) {
+      // disabled while logged in: end the session; the next request explains why
+      $GLOBALS['__disabled'] = $u['role'];
+      $_SESSION = [];
+      session_regenerate_id(true);
+      $_SESSION['csrf'] = bin2hex(random_bytes(20));
+      $u = null;
+    } elseif (!$u) {
       $u = null;
     } else {
       $u['id'] = (int) $u['id'];
@@ -81,7 +88,10 @@ function require_user(?string $level = null): array
 {
   $u = current_user();
   if (!$u) {
-    fail('Please sign in.', 401);
+    if (!empty($GLOBALS['__disabled'])) {
+      fail(disabled_message($GLOBALS['__disabled']), 401);
+    }
+    fail('Please log in.', 401);
   }
   if ($level === 'owner' && $u['role'] !== 'owner') {
     fail('Only the owner can do this.', 403);
@@ -90,6 +100,11 @@ function require_user(?string $level = null): array
     fail('Only the owner or a manager can do this.', 403);
   }
   return $u;
+}
+/** What a disabled user is told: managers are turned back on by the owner, everyone else by a manager. */
+function disabled_message(string $role): string
+{
+  return 'Your account is disabled. Contact the ' . ($role === 'manager' ? 'owner' : 'Yard Manager') . '.';
 }
 function sees_costs(?array $u): bool
 {
@@ -115,8 +130,13 @@ function do_login(string $email, string $pass, bool $remember = false): array
     fail('Too many failed attempts. Please wait 15 minutes and try again.', 429);
   }
   $u = row('SELECT * FROM users WHERE email = ?', [$email]);
-  $ok = $u && $u['active'] && password_verify($pass, $u['password_hash']);
+  $right = $u && password_verify($pass, $u['password_hash']);
+  $ok = $right && $u['active'];
   insert('login_attempts', ['email' => $email, 'ip' => $ip, 'success' => $ok ? 1 : 0]);
+  if ($right && !$u['active']) {
+    // only someone who knows the password learns that the account is disabled
+    fail(disabled_message((string) $u['role']), 403);
+  }
   if (!$ok) {
     usleep(400000);
     fail('Wrong email or password.', 401);

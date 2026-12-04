@@ -165,7 +165,7 @@ function render() {
       <header class="topbar"><div class="userbox"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
           <div class="dd-menu" id="bellM" hidden>${al.length ? al.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('') : '<span class="muted">Nothing needs attention.</span>'}</div></div>
         <div class="dd"><button class="me" id="meB"><span class="avatar">${initials(App.me.name)}</span><span class="me-n"><b>${esc(App.me.name.split(' ')[0])}</b><small>${roleName}</small></span>${IC.chevD}</button>
-          <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Sign out</a></div></div></div></header>
+          <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Log out</a></div></div></div></header>
       <div class="page">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="#/${nav[0][0]}">${IC.home}Home</a>${grp ? `<span>›</span><a href="#/${grp[0]}">${esc(grp[1])}</a>` : ''}${(V.crumbs || []).map(([k, l]) => `<span>›</span><a href="#/${k}">${esc(l)}</a>`).join('')}<span>›</span><b>${V.crumb || V.title}</b></nav>
         <div class="page-h"><span class="page-ic">${V.icon || (cur && cur[2]) || IC.car}</span><div class="page-t"><h1>${V.title}${V.badge || ''}</h1><p>${V.sub || ''}</p></div>${V.head ? `<div class="page-tools">${V.head}</div>` : ''}</div>

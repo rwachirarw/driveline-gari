@@ -24,9 +24,13 @@ const API = {
       throw new Error('Could not reach the server. Check your internet connection.');
     }
     if (res.status === 401 && r !== 'auth.login') {
+      const was = !!App.me;
       App.me = null;
+      // tell the person why they were logged out (e.g. their account was disabled)
+      ui.loginMsg = was && data.error && data.error !== 'Please log in.' ? data.error : '';
+      ui.auth = 'login';
       render();
-      throw new Error(data.error || 'Please sign in.');
+      throw new Error(data.error || 'Please log in.');
     }
     if (res.status === 419) {
       await API.refresh();
