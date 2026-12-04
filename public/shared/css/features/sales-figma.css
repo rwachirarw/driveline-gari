@@ -659,3 +659,12 @@ small .o, span.o { color: #b45309; }
 .pwcset > b { display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
 .pwcset > b svg { width: 16px; height: 16px; color: #c8102e; }
 .pwcset .rchips { margin-top: 4px; }
+/* password box with a show/hide eye inside pop-ups (Add / Edit User) */
+.modal .pwin input { border: 0 !important; box-shadow: none !important; flex: 1; height: 36px; padding: 0 !important; outline: 0; background: transparent; min-width: 0; }
+.modal .pwin .lg-eye { background: none; border: 0; padding: 4px; cursor: pointer; color: #6b7280; display: inline-flex; }
+.cqa .field > small.muted { display: block; font-size: 12px; font-weight: 400; margin-top: 4px; }
+.modal label.field > .pwin { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; margin: 0; font-weight: 400; }
+.modal label.field > .pwin > svg { width: 16px; height: 16px; flex: none; color: #6b7280; }
+.modal label.field > .pwin > input { width: auto !important; flex: 1 1 auto; }
+.modal label.field > .pwin > .lg-eye { margin-left: auto; flex: none; }
+.modal label.field > .pwin > .lg-eye svg { width: 18px; height: 18px; }

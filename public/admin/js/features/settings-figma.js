@@ -340,7 +340,7 @@ function setUserModal(u, pwOnly) {
           <label><input type="radio" name="uMode" value="manual"><span><b>Set a first password myself</b><small class="muted">For staff without e-mail. They must change it at first login.</small></span></label></div></div>`
           : ''
       }
-      <label class="field ${pwOnly ? 'hl' : ''}" id="uWf" ${!u && App.mail ? 'hidden' : ''}><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"><small class="muted">${u && u.id === App.me.id ? 'You’ll be logged out and log in with the new password.' : `They must change it the first time they log in.${u && App.mail ? ' They’ll get an e-mail saying it was changed.' : ''}`}</small></label>
+      <label class="field ${pwOnly ? 'hl' : ''}" id="uWf" ${!u && App.mail ? 'hidden' : ''}><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><span class="pwin">${IC.lock}<input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="lg-eye" data-eye="uW" aria-label="Show password">${IC.eye}</button></span><small class="muted">${u && u.id === App.me.id ? 'You’ll be logged out and log in with the new password.' : `They must change it the first time they log in.${u && App.mail ? ' They’ll get an e-mail saying it was changed.' : ''}`}</small></label>
       <div class="field"><span>&nbsp;</span><label class="setsw box"><span><b>Account active</b><small class="muted">Turn off to stop this user logging in</small></span>${setToggle('uActive', !u || u.active == 1).replace('name="uActive"', 'name="uActive" id="uA"')}</label></div></div>`,
     [
       { label: 'Cancel', cls: 'f-left' },
@@ -361,6 +361,16 @@ function setUserModal(u, pwOnly) {
     'wide'
   );
   const bg = $$('.modal-bg').pop();
+  $$('[data-eye]', bg).forEach(
+    (b) =>
+      (b.onclick = () => {
+        const p = $('#' + b.dataset.eye, bg),
+          show = p.type === 'password';
+        p.type = show ? 'text' : 'password';
+        b.innerHTML = show ? IC.eyeOff : IC.eye;
+        b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      })
+  );
   $$('[name="uMode"]', bg).forEach(
     (r) =>
       (r.onchange = () => {
