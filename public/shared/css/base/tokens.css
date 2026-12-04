@@ -159,3 +159,6 @@ label.field > * {
   color: var(--text);
   font-size: 14px;
 }
+
+/* Safety net: an icon inside small text never renders at full width if its own rule is missing. Any class rule overrides this. */
+small > svg { width: 14px; height: 14px; flex: none; vertical-align: -2px; }

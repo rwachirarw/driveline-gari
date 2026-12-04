@@ -597,7 +597,7 @@ function viewInventoryInspect() {
         </div>
       </form>
       <div class="err" id="invErr"></div>
-      <div class="src-acts plain"><button type="button" class="btn big" id="invCancel">${IC.back} Cancel</button><span class="grow"></span>${f.edit ? `<small class="muted">${IC.info} Changes are logged in the inspection history.</small>` : ''}<button type="button" class="btn red big" id="invSave">${IC.check} ${f.edit ? 'Save Changes' : 'Save Inspection'}</button></div>`,
+      <div class="src-acts plain"><button type="button" class="btn big" id="invCancel">${IC.back} Cancel</button><span class="grow"></span>${f.edit ? `<small class="muted">${IC.info.replace('<svg ', '<svg width="14" height="14" ')} Changes are logged in the inspection history.</small>` : ''}<button type="button" class="btn red big" id="invSave">${IC.check} ${f.edit ? 'Save Changes' : 'Save Inspection'}</button></div>`,
     bind: () => bindInventoryInspect(c, f),
   };
 }
