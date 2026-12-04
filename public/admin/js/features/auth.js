@@ -38,23 +38,32 @@ function viewReset() {
   const eye = (id) =>
     `<button type="button" class="lg-eye" data-eye="${id}" aria-label="Show password">${IC.eye}</button>`;
   return `${authLogo()}<div class="lg-okic lock">${IC.lock}</div>
-    <h1 class="c">Update Your Password</h1><p class="lg-sub c">Set a new password for your account${ui.authEmail ? ` <b>${esc(ui.authEmail)}</b>` : ''}.</p>
+    ${
+      ui.authPurpose === 'invite'
+        ? `<h1 class="c">Set Your Password</h1><p class="lg-sub c">Welcome${ui.authName ? `, ${esc(ui.authName)}` : ''}! Choose a password for your ${esc(App.business || '')} account${ui.authEmail ? ` <b>${esc(ui.authEmail)}</b>` : ''}.</p>`
+        : `<h1 class="c">Update Your Password</h1><p class="lg-sub c">Set a new password for your account${ui.authEmail ? ` <b>${esc(ui.authEmail)}</b>` : ''}.</p>`
+    }
     <form id="rf" novalidate><input type="email" autocomplete="username" value="${esc(ui.authEmail || '')}" hidden>
       <label class="lg-in">${IC.lock}<input type="password" id="rp1" autocomplete="new-password" placeholder="New Password" aria-label="New password" required>${eye('rp1')}</label>
       <label class="lg-in">${IC.lock}<input type="password" id="rp2" autocomplete="new-password" placeholder="Confirm New Password" aria-label="Confirm new password" required>${eye('rp2')}</label>
       <div class="pw-req" id="pwReq"><b>${IC.info} Password requirements:</b><ul>${PW_RULES.map(([, l], i) => `<li data-r="${i}">${IC.check}${l}</li>`).join('')}</ul></div>
-      <div class="err" id="lerr"></div><button class="btn red lg-btn">${IC.check} Update Password</button></form>
+      <div class="err" id="lerr"></div><button class="btn red lg-btn">${IC.check} ${ui.authPurpose === 'invite' ? 'Set Password' : 'Update Password'}</button></form>
     <a href="#" class="lg-link" data-auth="login">${IC.back} Back to Login</a>`;
 }
 function viewResetDone() {
   return `${authLogo()}<div class="lg-okic ok">${IC.check}</div>
-    <h1 class="c">Password Updated Successfully!</h1>
-    <p class="lg-note c">Your password has been reset and updated. You can now log in to your account using your new password.</p>
+    ${
+      ui.authPurpose === 'invite'
+        ? `<h1 class="c">Your Account Is Ready!</h1>
+    <p class="lg-note c">Your password is set. Log in with your e-mail address and the password you just chose.</p>`
+        : `<h1 class="c">Password Updated Successfully!</h1>
+    <p class="lg-note c">Your password has been reset and updated. You can now log in to your account using your new password. We’ve e-mailed you a note about this change.</p>`
+    }
     <button type="button" class="btn red lg-btn" data-auth="login">${IC.lock} Go to Login</button>`;
 }
 function viewResetBad() {
   return `${authLogo()}<div class="lg-okic bad">${IC.x}</div>
-    <h1 class="c">Link Not Valid</h1><p class="lg-note c">${esc(ui.authErr || 'This reset link has expired or has already been used.')}</p>
+    <h1 class="c">Link Not Valid</h1><p class="lg-note c">${esc(ui.authErr || 'This reset link has expired or has already been used.')}</p><p class="lg-note c">If this was an invitation to a new account, ask the owner to send a new one.</p>
     <button type="button" class="btn red lg-btn" data-auth="forgot">${IC.send} Request a New Link</button>
     <a href="#" class="lg-link" data-auth="login">${IC.back} Back to Login</a>`;
 }

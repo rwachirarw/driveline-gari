@@ -640,3 +640,12 @@ small .o, span.o { color: #b45309; }
 .done-ic.warn { background: #fff4e5; color: #d97706; box-shadow: 0 0 0 8px #fffaf0; }
 .done-ic.warn svg { width: 30px; height: 30px; }
 .idlec { font-size: 40px; font-weight: 800; color: #c8102e; letter-spacing: 1px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+/* Add User: how the new user gets a password */
+.upw { grid-column: 1 / -1; }
+.upw-o { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.upw-o label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.upw-o label:has(input:checked) { border-color: #c8102e; background: #fff6f6; }
+.upw-o input { margin-top: 3px; accent-color: #c8102e; width: 16px; height: 16px; flex: none; }
+.upw-o span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.upw-o small { font-size: 12px; font-weight: 400; }
+@media (max-width: 640px) { .upw-o { grid-template-columns: 1fr; } }

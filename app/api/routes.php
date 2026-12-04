@@ -143,6 +143,7 @@ return [
         'csrf' => $_SESSION['csrf'],
         'business' => setting('business_name', 'Car yard'),
         'location' => setting('location', ''),
+        'mail' => $u && $u['role'] === 'owner' ? mail_ready() : null,
       ];
     },
   ],
@@ -168,7 +169,7 @@ return [
     'GET',
     function ($in) {
       $r = reset_row((string) ($in['token'] ?? ''));
-      return ['ok' => true, 'email' => $r['email']];
+      return ['ok' => true, 'email' => $r['email'], 'purpose' => $r['purpose'] ?? 'reset', 'name' => explode(' ', (string) $r['name'])[0]];
     },
   ],
   'auth.reset' => [
@@ -203,6 +204,7 @@ return [
       }
       set_password($u['id'], (string) ($in['new'] ?? ''));
       audit('password_change', 'user', $u['id']);
+      password_changed_mail((int) $u['id'], 'self');
       // every session is logged out, this one too: log in again with the new password
       $_SESSION = [];
       session_regenerate_id(true);
@@ -1885,8 +1887,25 @@ return [
     function () {
       require_user('owner');
       return rows(
-        'SELECT id, name, email, phone, role, active, last_login, created_at FROM users ORDER BY id',
+        "SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.last_login, u.created_at, (u.password_hash = '') AS pending,
+           (SELECT MAX(r.created_at) FROM password_resets r WHERE r.user_id = u.id AND r.purpose = 'invite') AS invited_at
+         FROM users u ORDER BY u.id",
       );
+    },
+  ],
+  /* E-mail a user a one-time link to set their password: a new invitation for someone who has
+     not set one yet, otherwise a reset link (their current password works until they use it). */
+  'users.send_link' => [
+    'POST',
+    function ($in) {
+      $me = require_user('owner');
+      $u = row('SELECT id, password_hash FROM users WHERE id = ?', [int_in($in, 'id')]);
+      if (!$u) {
+        fail('User not found.', 404);
+      }
+      $purpose = $u['password_hash'] === '' ? 'invite' : 'reset';
+      password_link_mail((int) $u['id'], $purpose, (string) $me['name']);
+      return ['ok' => true, 'purpose' => $purpose];
     },
   ],
   'users.save' => [
@@ -1916,28 +1935,45 @@ return [
         fail('You cannot change your own role or switch off your own account.');
       }
       $pass = (string) ($in['password'] ?? '');
-      if ($pass === '' && !$id) {
+      $byLink = !$id && ($in['pw_mode'] ?? '') === 'link';
+      if ($byLink && !mail_ready()) {
+        fail('E-mail is not set up on the server. Set a first password instead.', 503);
+      }
+      if ($pass === '' && !$id && !$byLink) {
         fail('Set a first password for the new account.');
+      }
+      if ($byLink) {
+        $pass = '';
       }
       if ($pass !== '') {
         check_password_strength($pass);
       }
       $isNew = !$id;
-      if ($id) {
+      if ($byLink) {
+        // the account and its invitation e-mail go together: no e-mail, no account
+        $id = tx(function () use ($data, $me) {
+          $nid = insert('users', $data + ['password_hash' => '']);
+          password_link_mail($nid, 'invite', (string) $me['name']);
+          return $nid;
+        });
+      } elseif ($id) {
         update('users', $data, 'id = ?', [$id]);
       } else {
         $id = insert('users', $data + ['password_hash' => '']);
       }
       if ($pass !== '') {
         // a password set by the owner for someone else must be changed at their next login
-        set_password($id, $pass, $id !== $me['id']);
+        $other = $id !== $me['id'];
+        set_password($id, $pass, $other);
+        if (!$isNew) {
+          password_changed_mail($id, $other ? 'owner' : 'self', (string) $me['name']);
+        }
       }
-      unset($isNew);
       audit($id ? 'user_save' : 'user_add', 'user', $id, [
         'role' => $role,
         'active' => $data['active'],
       ]);
-      return ['ok' => true];
+      return ['ok' => true, 'id' => $id, 'invited' => $byLink];
     },
   ],
   'settings.save' => [

@@ -13,6 +13,8 @@
       try {
         const c = await API.get('auth.reset_check', { token: reset });
         ui.authEmail = c.email;
+        ui.authPurpose = c.purpose || 'reset';
+        ui.authName = c.name || '';
         ui.auth = 'reset';
       } catch (x) {
         ui.authErr = x.message;
@@ -21,6 +23,7 @@
     }
     App.business = m.business;
     App.location = m.location || '';
+    App.mail = !!m.mail;
     if (m.user) {
       await loadState();
     }

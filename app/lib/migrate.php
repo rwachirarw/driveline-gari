@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 function column_exists(string $table, string $col): bool
 {
@@ -369,6 +369,13 @@ function migrate(): void
     db()->exec("CREATE TABLE IF NOT EXISTS password_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           user_id INT UNSIGNED NOT NULL, hash VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           KEY k_ph_user (user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  }
+  if ($v < 14) {
+    // v14: e-mailed password links: an invitation for a new user, a reset sent by the owner or
+    // a forgotten-password reset share the password_resets table
+    if (!column_exists('password_resets', 'purpose')) {
+      db()->exec("ALTER TABLE password_resets ADD COLUMN purpose VARCHAR(10) NOT NULL DEFAULT 'reset'");
+    }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);
 }

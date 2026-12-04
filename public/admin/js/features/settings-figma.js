@@ -202,12 +202,12 @@ function viewSettingsUsers() {
         <div class="setbar subar"><span class="qbox">${IC.search}<input type="search" id="suQ" value="${esc(ui.setUq || '')}" placeholder="Search staff by name or phone…"></span>${isOwner() ? `<button type="button" class="btn red" id="suAdd">${IC.plus} Add User</button>` : ''}</div>
         <table class="tbl sut"><thead><tr><th>Name</th><th>Role</th><th>Last Login</th><th>Active</th><th></th></tr></thead><tbody>${users
           .map(
-            (u) => `<tr class="${u.active == 1 ? '' : 'off'}"><td><span class="slcu">${slAvatar(u.name)}<span><b>${esc(u.name)}${u.id === App.me.id ? ' <i class="sutag">You</i>' : ''}${u.active == 1 ? '' : ' <i class="sutag">Disabled</i>'}${u.active == 1 && !u.last_login && u.id !== App.me.id && list ? ' <i class="sutag inv">New</i>' : ''}</b><small class="muted">${esc(u.phone || u.email || '')}</small></span></span></td>
-            <td><span class="pill ${SET_ROLE_PILL[u.role] || 'gray'}">${SET_ROLES[u.role] || u.role}</span></td><td class="${u.last_login ? '' : 'o'}">${u.last_login ? setWhen(u.last_login) : list ? 'Never logged in' : ''}</td>
+            (u) => `<tr class="${u.active == 1 ? '' : 'off'}"><td><span class="slcu">${slAvatar(u.name)}<span><b>${esc(u.name)}${u.id === App.me.id ? ' <i class="sutag">You</i>' : ''}${u.active == 1 ? '' : ' <i class="sutag">Disabled</i>'}${u.active == 1 && u.pending == 1 && list ? ' <i class="sutag inv">Invite sent</i>' : u.active == 1 && !u.last_login && u.id !== App.me.id && list ? ' <i class="sutag inv">New</i>' : ''}</b><small class="muted">${esc(u.phone || u.email || '')}</small></span></span></td>
+            <td><span class="pill ${SET_ROLE_PILL[u.role] || 'gray'}">${SET_ROLES[u.role] || u.role}</span></td><td class="${u.last_login ? '' : 'o'}">${u.last_login ? setWhen(u.last_login) : u.pending == 1 && u.invited_at ? `Invited ${setWhen(u.invited_at)}` : list ? 'Never logged in' : ''}</td>
             <td>${setToggle('act' + u.id, u.active == 1, !isOwner() || u.id === App.me.id || !list)}</td><td class="c">${isOwner() && list ? `<button type="button" class="ib plain" data-u="${u.id}" title="More" aria-label="More for ${esc(u.name)}">${IC.dots}</button>` : ''}</td></tr>`
           )
           .join('')}</tbody></table>
-        <div class="ipb"><div class="hint info">New users log in with their email and the first password you set, then must choose their own. Disabled users keep their history.</div></div>
+        <div class="ipb"><div class="hint info">${App.mail ? 'New users get an e-mail link to choose their own password. Everyone gets an e-mail when their password changes.' : 'New users log in with their e-mail and the first password you set, then must choose their own.'} Disabled users keep their history.</div></div>
       </div>
       <div class="panel rh">${panelH(IC.shieldCheck, 'Role Permissions')}
         <div class="ipb"><div class="rchips">${Object.entries(SET_ROLES).map(([k, l]) => `<button type="button" class="${role === k ? 'on' : ''}" data-role="${k}">${l}</button>`).join('')}</div>
@@ -256,7 +256,9 @@ function viewSettingsUsers() {
             $$('.smenu').forEach((m) => m.remove());
             const m = document.createElement('div');
             m.className = 'smenu';
-            m.innerHTML = `<button type="button" data-a="edit">${IC.edit} Edit user</button><button type="button" data-a="pw">${IC.key} Set a new password</button>`;
+            m.innerHTML = `<button type="button" data-a="edit">${IC.edit} Edit user</button>${
+              App.mail && u.id !== App.me.id && u.active == 1 ? `<button type="button" data-a="link">${IC.mail} ${u.pending == 1 ? 'Resend invitation' : 'E-mail a reset link'}</button>` : ''
+            }<button type="button" data-a="pw">${IC.key} Set a new password</button>`;
             document.body.appendChild(m);
             const r = b.getBoundingClientRect();
             m.style.top = r.bottom + window.scrollY + 4 + 'px';
@@ -272,12 +274,36 @@ function viewSettingsUsers() {
               const a = ev.target.closest('[data-a]');
               if (!a) return;
               m.remove();
+              if (a.dataset.a === 'link') return setLinkModal(u);
               setUserModal(u, a.dataset.a === 'pw');
             };
           })
       );
     },
   };
+}
+/** E-mail a user a one-time link: a fresh invitation if they never set a password, otherwise a reset. */
+function setLinkModal(u) {
+  const inv = u.pending == 1;
+  modal(
+    `<span class="mh-ic">${IC.mail}</span><span class="mh-t"><b>${inv ? 'Resend Invitation' : 'E-mail a Reset Link'}</b><small>${esc(u.name)}</small></span>`,
+    `<p>We’ll e-mail <b>${esc(u.email || '')}</b> a one-time link to ${inv ? 'choose their password' : 'set a new password'}. It expires in 24 hours.</p>
+      <div class="hint info">${IC.info} ${inv ? 'Any earlier invitation link stops working.' : 'Their current password keeps working until they use the link. You never see the new password.'}</div>`,
+    [
+      { label: 'Cancel', cls: 'f-left' },
+      {
+        label: `${IC.send || IC.mail} Send Link`,
+        cls: 'primary red',
+        fn: async () => {
+          await API.post('users.send_link', { id: u.id });
+          ui.setUsers = null;
+          await loadState();
+          render();
+          toast(`Link sent to ${esc(u.email || u.name)}`);
+        },
+      },
+    ]
+  );
 }
 function setUserModal(u, pwOnly) {
   modal(
@@ -287,7 +313,14 @@ function setUserModal(u, pwOnly) {
       <label class="field"><span>Email <i class="req">*</i></span><input id="uE" type="email" value="${esc(u ? u.email || '' : '')}"></label>
       <label class="field"><span>Phone</span><input id="uP" inputmode="tel" value="${esc(u ? u.phone || '' : '')}"></label>
       <label class="field"><span>Role <i class="req">*</i></span><select id="uR">${opts(Object.entries(SET_ROLES), u ? u.role : 'sales')}</select></label>
-      <label class="field ${pwOnly ? 'hl' : ''}"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"><small class="muted">${u && u.id === App.me.id ? 'You’ll be logged out and log in with the new password.' : 'They must change it the first time they log in.'}</small></label>
+      ${
+        !u && App.mail
+          ? `<div class="field upw"><span>Password <i class="req">*</i></span><div class="upw-o">
+          <label><input type="radio" name="uMode" value="link" checked><span><b>E-mail them a link (recommended)</b><small class="muted">They choose their own password. The link expires in 24 hours.</small></span></label>
+          <label><input type="radio" name="uMode" value="manual"><span><b>Set a first password myself</b><small class="muted">For staff without e-mail. They must change it at first login.</small></span></label></div></div>`
+          : ''
+      }
+      <label class="field ${pwOnly ? 'hl' : ''}" id="uWf" ${!u && App.mail ? 'hidden' : ''}><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"><small class="muted">${u && u.id === App.me.id ? 'You’ll be logged out and log in with the new password.' : `They must change it the first time they log in.${u && App.mail ? ' They’ll get an e-mail saying it was changed.' : ''}`}</small></label>
       <div class="field"><span>&nbsp;</span><label class="setsw box"><span><b>Account active</b><small class="muted">Turn off to stop this user logging in</small></span>${setToggle('uActive', !u || u.active == 1).replace('name="uActive"', 'name="uActive" id="uA"')}</label></div></div>`,
     [
       { label: 'Cancel', cls: 'f-left' },
@@ -296,17 +329,25 @@ function setUserModal(u, pwOnly) {
         cls: 'primary red',
         fn: async (bg) => {
           if (dupBlocked(bg)) throw new Error(dupBlocked(bg));
-          await API.post('users.save', { id: u ? u.id : '', name: $('#uN', bg).value, email: $('#uE', bg).value, phone: $('#uP', bg).value, role: $('#uR', bg).value, password: $('#uW', bg).value, active: $('#uA', bg).checked ? 1 : '' });
+          const mode = $('[name="uMode"]:checked', bg)?.value || 'manual';
+          const res = await API.post('users.save', { id: u ? u.id : '', name: $('#uN', bg).value, email: $('#uE', bg).value, phone: $('#uP', bg).value, role: $('#uR', bg).value, password: mode === 'link' ? '' : $('#uW', bg).value, pw_mode: u ? '' : mode, active: $('#uA', bg).checked ? 1 : '' });
           ui.setUsers = null;
           await loadState();
           render();
-          toast('User saved');
+          toast(res && res.invited ? `Invitation sent to ${esc($('#uE', bg).value.trim())}` : 'User saved');
         },
       },
     ],
     'wide'
   );
   const bg = $$('.modal-bg').pop();
+  $$('[name="uMode"]', bg).forEach(
+    (r) =>
+      (r.onchange = () => {
+        $('#uWf', bg).hidden = r.value === 'link' && r.checked;
+        if (!$('#uWf', bg).hidden) $('#uW', bg).focus();
+      })
+  );
   dupWatch(bg, {
     uP: (v) => {
       const o = (ui.setUsers || S().users || []).find((x) => (!u || x.id !== u.id) && dupKey(x.phone) && dupKey(x.phone) === dupKey(v));

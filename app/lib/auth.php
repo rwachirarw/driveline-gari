@@ -444,7 +444,7 @@ function reset_row(string $token): array
     fail('This reset link is not valid. Request a new one.', 410);
   }
   $r = row(
-    'SELECT r.*, u.email FROM password_resets r JOIN users u ON u.id = r.user_id AND u.active = 1 WHERE r.token_hash = ?',
+    'SELECT r.*, u.email, u.name FROM password_resets r JOIN users u ON u.id = r.user_id AND u.active = 1 WHERE r.token_hash = ?',
     [hash('sha256', $token)],
   );
   if (!$r || $r['used_at'] !== null) {
@@ -485,5 +485,107 @@ function reset_finish(string $token, string $pass): void
   set_password((int) $r['user_id'], $pass);
   update('password_resets', ['used_at' => date('Y-m-d H:i:s')], 'id = ?', [$r['id']]);
   q('DELETE FROM login_attempts WHERE email = ? AND success = 0', [$r['email']]);
-  audit('password_reset', 'user', (int) $r['user_id']);
+  $invite = ($r['purpose'] ?? 'reset') === 'invite';
+  audit($invite ? 'password_set_invite' : 'password_reset', 'user', (int) $r['user_id']);
+  if (!$invite) {
+    password_changed_mail((int) $r['user_id'], 'reset');
+  }
+}
+
+/* ---------- e-mails about passwords (Richard, 4 Dec 2026) ---------- */
+const INVITE_HOURS = 24;
+/** "Chrome on Windows" from the browser's user agent, for the alert e-mail. */
+function ua_summary(): string
+{
+  $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+  $b = 'a web browser';
+  foreach (['Edg/' => 'Edge', 'OPR/' => 'Opera', 'SamsungBrowser' => 'Samsung Internet', 'Firefox/' => 'Firefox', 'Chrome/' => 'Chrome', 'Safari/' => 'Safari'] as $k => $n) {
+    if (str_contains($ua, $k)) {
+      $b = $n;
+      break;
+    }
+  }
+  $os = '';
+  foreach (['Android' => 'Android', 'iPhone' => 'iPhone', 'iPad' => 'iPad', 'Windows' => 'Windows', 'Mac OS X' => 'Mac', 'Linux' => 'Linux'] as $k => $n) {
+    if (str_contains($ua, $k)) {
+      $os = $n;
+      break;
+    }
+  }
+  return $b . ($os ? " on $os" : '');
+}
+/** Tell a user their password was changed. Best effort: a failed e-mail never blocks the change.
+    $how: 'self' (they changed it), 'reset' (through an e-mailed link), 'owner' (the owner set it). */
+function password_changed_mail(int $uid, string $how, ?string $byName = null): void
+{
+  try {
+    if (!mail_ready()) {
+      return;
+    }
+    $u = row('SELECT name, email FROM users WHERE id = ?', [$uid]);
+    if (!$u || !filter_var((string) $u['email'], FILTER_VALIDATE_EMAIL)) {
+      return;
+    }
+    $biz = setting('business_name', 'Car yard');
+    $first = explode(' ', (string) $u['name'])[0];
+    $when = date('j M Y \a\t H:i');
+    $what = match ($how) {
+      'owner' => ($byName ?: 'The owner') . " set a new password for your $biz account on $when. You will be asked to choose your own password the next time you log in.",
+      'reset' => "The password for your $biz account was reset with an e-mailed link on $when, from " . ua_summary() . '.',
+      default => "The password for your $biz account was changed on $when, from " . ua_summary() . '.',
+    };
+    send_mail(
+      (string) $u['email'],
+      "Your $biz password was changed",
+      "Hello $first,\n\n$what\n\nYou have been logged out on every device. Log in again with the new password:\n" .
+        app_url() . "/admin/\n\nIf this wasn't you, contact the owner straight away so the account can be locked and the password reset.\n\n" .
+        "For your security, this e-mail never contains your password.\n\n$biz",
+    );
+  } catch (Throwable $e) {
+    error_log('[gari mail] ' . $e->getMessage());
+  }
+}
+/** E-mail a one-time link to set a password: 'invite' for a new user, 'reset' when the owner
+    sends one. The current password keeps working until the link is used. Fails if it can't send. */
+function password_link_mail(int $uid, string $purpose, string $byName): void
+{
+  if (!mail_ready()) {
+    fail('E-mail is not set up on the server, so links can’t be sent. Set the password yourself instead.', 503);
+  }
+  $u = row('SELECT id, name, email, active FROM users WHERE id = ?', [$uid]);
+  if (!$u || !filter_var((string) $u['email'], FILTER_VALIDATE_EMAIL)) {
+    fail('This user has no valid e-mail address.');
+  }
+  if (!$u['active']) {
+    fail('Switch the account on before sending a link.');
+  }
+  q('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL', [$uid]);
+  $token = bin2hex(random_bytes(32));
+  insert('password_resets', [
+    'user_id' => $uid,
+    'token_hash' => hash('sha256', $token),
+    'ip' => client_ip(),
+    'purpose' => $purpose,
+    'expires_at' => date('Y-m-d H:i:s', time() + INVITE_HOURS * 3600),
+  ]);
+  $biz = setting('business_name', 'Car yard');
+  $first = explode(' ', (string) $u['name'])[0];
+  $link = app_url() . '/admin/?reset=' . $token;
+  $text = $purpose === 'invite'
+    ? "Hello $first,\n\n$byName has created an account for you on the $biz system.\n\n" .
+      "Your login e-mail is: {$u['email']}\n\nOpen this link to choose your password (it works once and expires in " . INVITE_HOURS . " hours):\n$link\n\n" .
+      "After that, log in at " . app_url() . "/admin/\n\nIf you weren't expecting this, you can ignore this e-mail.\n\n$biz"
+    : "Hello $first,\n\n$byName sent you a link to set a new password for your $biz account.\n\n" .
+      "Open this link to choose a new password (it works once and expires in " . INVITE_HOURS . " hours):\n$link\n\n" .
+      "Your current password keeps working until you use the link. If you didn't expect this, contact the owner.\n\n$biz";
+  $sent = send_mail(
+    (string) $u['email'],
+    $purpose === 'invite' ? "Set up your $biz account" : "Set a new $biz password",
+    $text,
+  );
+  if (!$sent) {
+    q('UPDATE password_resets SET used_at = NOW() WHERE token_hash = ?', [hash('sha256', $token)]);
+    fail('The e-mail could not be sent just now. Try again later, or set the password yourself.', 503);
+  }
+  audit($purpose === 'invite' ? 'user_invite' : 'password_link_sent', 'user', $uid);
 }
