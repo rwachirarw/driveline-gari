@@ -103,3 +103,12 @@ function idleTick() {
 }
 Idle.timer = setInterval(idleTick, 1000);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && idleTick());
+
+/* Show an unexpected error on screen (not only in the browser console), so a button that
+   "does nothing" tells the person what went wrong and they can send it to Shilingi Labs. */
+window.addEventListener('error', (e) => {
+  if (!e.message || /ResizeObserver|Script error/.test(e.message)) return;
+  try {
+    toast(`Something went wrong: ${e.message}${e.filename ? ` (${e.filename.split('/').pop().split('?')[0]}:${e.lineno})` : ''}`, true);
+  } catch (x) {}
+});
