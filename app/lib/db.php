@@ -24,8 +24,11 @@ function db(): PDO
 }
 function q(string $sql, array $p = []): PDOStatement
 {
+  $t = microtime(true);
   $s = db()->prepare($sql);
   $s->execute(array_values($p));
+  $GLOBALS['__db'][0]++;
+  $GLOBALS['__db'][1] += microtime(true) - $t;
   return $s;
 }
 function rows(string $sql, array $p = []): array

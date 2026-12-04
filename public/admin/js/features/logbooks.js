@@ -128,7 +128,7 @@ function viewLogbookMgmt() {
           });
           const file = $('#fFile').files[0];
           if (file) {
-            if (file.size > 5 * 1048576) throw new Error('The logbook file is over 5 MB.');
+            if (tooBig(file, 5)) throw new Error('The logbook file is over 5 MB.');
             const fd = new FormData();
             fd.append('car_id', id);
             fd.append('file', file);

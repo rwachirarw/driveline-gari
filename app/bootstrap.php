@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+$GLOBALS['__t0'] = microtime(true);
+$GLOBALS['__db'] = [0, 0.0]; // queries, seconds
 define('APP_DIR', __DIR__);
 define('PUBLIC_DIR', dirname(__DIR__) . '/public');
 if (!is_file(APP_DIR . '/config.php')) {

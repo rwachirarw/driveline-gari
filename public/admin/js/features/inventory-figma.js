@@ -661,7 +661,7 @@ function bindInventoryInspect(c, f) {
   const lb = $('#invLb'),
     takeLb = (file) => {
       if (!file) return;
-      if (file.size > 10 * 1048576) return ($('#invErr').textContent = 'The logbook file is over 10 MB.');
+      if (tooBig(file, 10)) return ($('#invErr').textContent = 'The logbook file is over 10 MB.');
       collect();
       f.logbook = file;
       delete f.bad.logbook;
@@ -675,7 +675,7 @@ function bindInventoryInspect(c, f) {
       collect();
       const free = INV_ANGLES.map(([k]) => k).filter((k) => !f.photos[k] && !invPhoto(c, k));
       [...files].forEach((file, i) => {
-        if (file.size > 5 * 1048576) return ($('#invErr').textContent = `${file.name} is over 5 MB.`);
+        if (tooBig(file, 5)) return ($('#invErr').textContent = `${file.name} is over 5 MB.`);
         const k = angle || free[i];
         if (k) f.photos[k] = file;
       });
@@ -736,16 +736,22 @@ function bindInventoryInspect(c, f) {
       return;
     }
     const btn = e.currentTarget,
-      from = invStage(c);
+      from = invStage(c),
+      label = btn.innerHTML;
     btn.disabled = true;
     try {
+      // the logbook and the photos go up together (the server no longer makes them queue)
+      const jobs = [];
       if (f.logbook) {
         const fd = new FormData();
         fd.append('car_id', c.id);
         fd.append('file', f.logbook);
-        await API.upload('logbooks.upload', fd);
-        f.logbook = null;
-        c.logbook_file = true;
+        jobs.push(
+          API.upload('logbooks.upload', fd).then(() => {
+            f.logbook = null;
+            c.logbook_file = true;
+          })
+        );
       }
       for (const [k] of INV_ANGLES) {
         if (!f.photos[k]) continue;
@@ -753,8 +759,14 @@ function bindInventoryInspect(c, f) {
         fd.append('car_id', c.id);
         fd.append('angle', k);
         fd.append('file', f.photos[k]);
-        await API.upload('inspections.photo', fd);
-        delete f.photos[k];
+        jobs.push(API.upload('inspections.photo', fd).then(() => delete f.photos[k]));
+      }
+      if (jobs.length) {
+        btn.innerHTML = `${IC.upload} Uploading ${pl(jobs.length, 'file')}…`;
+        const res = await Promise.allSettled(jobs);
+        const bad = res.find((x) => x.status === 'rejected');
+        if (bad) throw bad.reason;
+        btn.innerHTML = `${IC.check} Saving…`;
       }
       const body = {
         car_id: c.id,
@@ -778,6 +790,7 @@ function bindInventoryInspect(c, f) {
     } catch (x) {
       $('#invErr').textContent = x.message;
       btn.disabled = false;
+      btn.innerHTML = label;
     }
   };
 }
@@ -1212,17 +1225,21 @@ function viewInventoryInspection() {
         const free = INV_ANGLES.map(([k]) => k).filter((k) => !invPhoto(c, k)),
           list = [...files];
         try {
+          const jobs = [];
           for (let i = 0; i < list.length; i++) {
             const k = only || free[i];
             if (!k) break;
-            if (list[i].size > 5 * 1048576) throw new Error(`${list[i].name} is over 5 MB.`);
+            if (tooBig(list[i], 5)) throw new Error(`${list[i].name} is over 5 MB.`);
             const fd = new FormData();
             fd.append('car_id', c.id);
             fd.append('angle', k);
             fd.append('file', list[i]);
-            await API.upload('inspections.photo', fd);
+            jobs.push(API.upload('inspections.photo', fd));
             if (only) break;
           }
+          const res = await Promise.allSettled(jobs);
+          const bad = res.find((x) => x.status === 'rejected');
+          if (bad) throw bad.reason;
           await loadState();
           render();
           toast('Photos saved');

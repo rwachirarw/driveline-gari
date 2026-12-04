@@ -248,7 +248,7 @@ function viewCustomerAdd() {
         const file = e.target.files[0];
         e.target.value = '';
         if (!file || !pickFor) return;
-        if (file.size > 5 * 1048576) return err('The file is over 5 MB.');
+        if (tooBig(file, 5)) return err('The file is over 5 MB.');
         collect();
         f.files[pickFor] = file;
         render();

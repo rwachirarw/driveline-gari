@@ -8,13 +8,31 @@ const SCHEMA_VERSION = 14;
 
 function column_exists(string $table, string $col): bool
 {
-  return (bool) val(
+  static $seen = [];
+  // information_schema is slow on shared hosting: ask once per request, and remember "yes"
+  if (isset($seen["$table.$col"])) {
+    return true;
+  }
+  $yes = (bool) val(
     'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
     [$table, $col],
   );
+  if ($yes) {
+    $seen["$table.$col"] = true;
+  }
+  return $yes;
 }
 function migrate(): void
 {
+  // fast path, on every request: the settings table answers in one cheap query. Only when it is
+  // missing (before setup) or the schema is behind do we go on to the slower checks below.
+  try {
+    if ((int) setting('schema_version', '1') >= SCHEMA_VERSION) {
+      return;
+    }
+  } catch (Throwable $e) {
+    $GLOBALS['__settings'] = null;
+  }
   if (
     !(bool) val(
       "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'settings'",

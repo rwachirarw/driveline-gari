@@ -390,7 +390,7 @@ function bindSrcFields(root, f, onErr) {
   const fileIn = $('#srcFile', root),
     take = (file) => {
       if (!file) return;
-      if (file.size > 10 * 1048576) return onErr('The file is over 10 MB.');
+      if (tooBig(file, 10)) return onErr('The file is over 10 MB.');
       if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return onErr('The agreement must be a PDF, JPG or PNG.');
       f.file = file;
       const slot = $('[data-k="agreement"]', root);

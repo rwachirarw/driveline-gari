@@ -206,7 +206,7 @@ function carModal(c) {
     $('#agrF', bg).onchange = async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      if (f.size > 5 * 1048576) {
+      if (tooBig(f, 5)) {
         toast('The file is over 5 MB.', 1);
         return;
       }
@@ -505,7 +505,7 @@ function viewCreate() {
         $('#lFn').textContent = x
           ? `${x.name} · ${(x.size / 1048576).toFixed(1)} MB`
           : 'No file selected';
-        if (x && x.size > 5 * 1048576) {
+        if (tooBig(x, 5)) {
           toast('The logbook file is over 5 MB.', 1);
           e.target.value = '';
           $('#lFn').textContent = 'No file selected';

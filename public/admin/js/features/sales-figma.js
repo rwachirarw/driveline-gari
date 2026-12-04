@@ -572,7 +572,7 @@ function bindSalesNew() {
   if (fileIn) {
     const take = (file) => {
       if (!file) return;
-      if (file.size > 10 * 1048576) return err('The file is over 10 MB.');
+      if (tooBig(file, 10)) return err('The file is over 10 MB.');
       if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return err('The agreement must be a PDF, JPG or PNG.');
       slCollect(f);
       f.file = file;

@@ -164,3 +164,10 @@ label.field > * {
 small > svg { width: 14px; height: 14px; flex: none; vertical-align: -2px; }
 /* Safety net for icons placed straight into hint and note banners. More specific rules still win. */
 .hint > svg, .done-note > svg, .ferr > svg, .shint > svg, .muted > svg { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+/* Saving: a thin bar across the top of the screen, and a spinner on the pressed button */
+body.saving::before { content: ''; position: fixed; top: 0; left: 0; height: 3px; width: 35%; z-index: 10000; background: linear-gradient(90deg, transparent, #c8102e 30%, #ff5a6e 70%, transparent); animation: gariSave 1.1s ease-in-out infinite; pointer-events: none; }
+@keyframes gariSave { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.is-busy { position: relative; }
+.is-busy::after { content: ''; display: inline-block; width: 13px; height: 13px; margin-left: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gariSpin 0.7s linear infinite; vertical-align: -2px; }
+@keyframes gariSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { body.saving::before { animation: none; width: 100%; opacity: 0.6; } .is-busy::after { animation-duration: 2s; } }

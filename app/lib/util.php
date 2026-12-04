@@ -11,6 +11,11 @@ function fail(string $msg, int $code = 400): never
 function json_out($data, int $code = 200): never
 {
   http_response_code($code);
+  // how long the server took (visible in the browser's Network panel → Timing)
+  if (!headers_sent() && isset($GLOBALS['__t0'])) {
+    [$n, $dbs] = $GLOBALS['__db'] ?? [0, 0.0];
+    header(sprintf('Server-Timing: app;dur=%.1f, db;dur=%.1f;desc="%d queries"', (microtime(true) - $GLOBALS['__t0']) * 1000, $dbs * 1000, $n));
+  }
   echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
   exit();
 }

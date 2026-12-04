@@ -244,7 +244,7 @@ function viewLogbookEdit() {
         fileIn.onchange = (e) => {
           const file = e.target.files[0];
           if (!file) return;
-          if (file.size > 10 * 1048576) return err('The file is over 10 MB.');
+          if (tooBig(file, 10)) return err('The file is over 10 MB.');
           collect();
           f.file = file;
           render();

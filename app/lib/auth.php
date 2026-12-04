@@ -124,6 +124,12 @@ function require_user(?string $level = null): array
   if ($level === 'manager' && !in_array($u['role'], ['owner', 'manager'], true)) {
     fail('Only the owner or a manager can do this.', 403);
   }
+  // Release the session lock: PHP holds it until the request ends, which makes a user's
+  // requests wait for each other (e.g. several photo uploads). Only auth.* routes write to
+  // the session after this point; everything else just reads it.
+  if (!str_starts_with((string) ($_GET['r'] ?? ''), 'auth.') && session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+  }
   return $u;
 }
 /** What a disabled user is told: managers are turned back on by the owner, everyone else by a manager. */

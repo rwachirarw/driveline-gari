@@ -310,7 +310,7 @@ function viewPaymentNew() {
       $('#pyFile').onchange = (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 5 * 1048576) return err('The file is over 5 MB.');
+        if (tooBig(file, 5)) return err('The file is over 5 MB.');
         collect();
         f.file = file;
         render();
