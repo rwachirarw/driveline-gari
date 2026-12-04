@@ -198,15 +198,16 @@ return [
       if (!password_verify((string) ($in['current'] ?? ''), $row['password_hash'])) {
         fail('Your current password is not right.');
       }
-      check_password_strength((string) ($in['new'] ?? ''));
-      update(
-        'users',
-        ['password_hash' => password_hash((string) $in['new'], PASSWORD_DEFAULT)],
-        'id = ?',
-        [$u['id']],
-      );
+      if ((string) ($in['new'] ?? '') !== (string) ($in['confirm'] ?? $in['new'] ?? '')) {
+        fail('The new passwords do not match.');
+      }
+      set_password($u['id'], (string) ($in['new'] ?? ''));
       audit('password_change', 'user', $u['id']);
-      return ['ok' => true];
+      // every session is logged out, this one too: log in again with the new password
+      $_SESSION = [];
+      session_regenerate_id(true);
+      $_SESSION['csrf'] = bin2hex(random_bytes(20));
+      return ['ok' => true, 'csrf' => $_SESSION['csrf']];
     },
   ],
 
@@ -1915,17 +1916,23 @@ return [
         fail('You cannot change your own role or switch off your own account.');
       }
       $pass = (string) ($in['password'] ?? '');
-      if ($pass !== '') {
-        check_password_strength($pass);
-        $data['password_hash'] = password_hash($pass, PASSWORD_DEFAULT);
-      } elseif (!$id) {
+      if ($pass === '' && !$id) {
         fail('Set a first password for the new account.');
       }
+      if ($pass !== '') {
+        check_password_strength($pass);
+      }
+      $isNew = !$id;
       if ($id) {
         update('users', $data, 'id = ?', [$id]);
       } else {
-        $id = insert('users', $data);
+        $id = insert('users', $data + ['password_hash' => '']);
       }
+      if ($pass !== '') {
+        // a password set by the owner for someone else must be changed at their next login
+        set_password($id, $pass, $id !== $me['id']);
+      }
+      unset($isNew);
       audit($id ? 'user_save' : 'user_add', 'user', $id, [
         'role' => $role,
         'active' => $data['active'],

@@ -207,7 +207,7 @@ function viewSettingsUsers() {
             <td>${setToggle('act' + u.id, u.active == 1, !isOwner() || u.id === App.me.id || !list)}</td><td class="c">${isOwner() && list ? `<button type="button" class="ib plain" data-u="${u.id}" title="More" aria-label="More for ${esc(u.name)}">${IC.dots}</button>` : ''}</td></tr>`
           )
           .join('')}</tbody></table>
-        <div class="ipb"><div class="hint info">New users log in with their email and the first password you set. Disabled users keep their history.</div></div>
+        <div class="ipb"><div class="hint info">New users log in with their email and the first password you set, then must choose their own. Disabled users keep their history.</div></div>
       </div>
       <div class="panel rh">${panelH(IC.shieldCheck, 'Role Permissions')}
         <div class="ipb"><div class="rchips">${Object.entries(SET_ROLES).map(([k, l]) => `<button type="button" class="${role === k ? 'on' : ''}" data-role="${k}">${l}</button>`).join('')}</div>
@@ -287,7 +287,7 @@ function setUserModal(u, pwOnly) {
       <label class="field"><span>Email <i class="req">*</i></span><input id="uE" type="email" value="${esc(u ? u.email || '' : '')}"></label>
       <label class="field"><span>Phone</span><input id="uP" inputmode="tel" value="${esc(u ? u.phone || '' : '')}"></label>
       <label class="field"><span>Role <i class="req">*</i></span><select id="uR">${opts(Object.entries(SET_ROLES), u ? u.role : 'sales')}</select></label>
-      <label class="field ${pwOnly ? 'hl' : ''}"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label class="field ${pwOnly ? 'hl' : ''}"><span>${u ? 'New Password (leave blank to keep)' : 'First Password <i class="req">*</i>'}</span><input id="uW" type="password" autocomplete="new-password" placeholder="At least 8 characters"><small class="muted">${u && u.id === App.me.id ? 'You’ll be logged out and log in with the new password.' : 'They must change it the first time they log in.'}</small></label>
       <div class="field"><span>&nbsp;</span><label class="setsw box"><span><b>Account active</b><small class="muted">Turn off to stop this user logging in</small></span>${setToggle('uActive', !u || u.active == 1).replace('name="uActive"', 'name="uActive" id="uA"')}</label></div></div>`,
     [
       { label: 'Cancel', cls: 'f-left' },

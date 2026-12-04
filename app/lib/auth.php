@@ -65,10 +65,17 @@ function current_user(): ?array
   }
   $u = null;
   if (!empty($_SESSION['uid'])) {
-    $u = row('SELECT id, name, email, phone, role, active FROM users WHERE id = ?', [
+    $u = row('SELECT id, name, email, phone, role, active, pw_version, must_change FROM users WHERE id = ?', [
       $_SESSION['uid'],
     ]);
-    if ($u && !$u['active']) {
+    if ($u && $u['active'] && isset($_SESSION['pwv']) && (int) $_SESSION['pwv'] !== (int) $u['pw_version']) {
+      // the password was changed on another device (or here): this session ends
+      $GLOBALS['__pwchanged'] = true;
+      $_SESSION = [];
+      session_regenerate_id(true);
+      $_SESSION['csrf'] = bin2hex(random_bytes(20));
+      $u = null;
+    } elseif ($u && !$u['active']) {
       // disabled while logged in: end the session; the next request explains why
       $GLOBALS['__disabled'] = $u['role'];
       $_SESSION = [];
@@ -79,6 +86,9 @@ function current_user(): ?array
       $u = null;
     } else {
       $u['id'] = (int) $u['id'];
+      $_SESSION['pwv'] ??= (int) $u['pw_version'];
+      $u['must_change'] = (bool) $u['must_change'];
+      unset($u['pw_version']);
     }
   }
   return $GLOBALS['__user'] = $u;
@@ -91,7 +101,14 @@ function require_user(?string $level = null): array
     if (!empty($GLOBALS['__disabled'])) {
       fail(disabled_message($GLOBALS['__disabled']), 401);
     }
+    if (!empty($GLOBALS['__pwchanged'])) {
+      fail('Your password was changed. Please log in again with the new password.', 401);
+    }
     fail('Please log in.', 401);
+  }
+  // a password the owner set must be changed before anything else
+  if (!empty($u['must_change']) && !in_array((string) ($_GET['r'] ?? ''), ['state', 'auth.me', 'auth.password', 'auth.logout'], true)) {
+    fail('Change your password before you continue.', 403);
   }
   if ($level === 'owner' && $u['role'] !== 'owner') {
     fail('Only the owner can do this.', 403);
@@ -148,6 +165,7 @@ function do_login(string $email, string $pass, bool $remember = false): array
   }
   session_regenerate_id(true);
   $_SESSION['uid'] = (int) $u['id'];
+  $_SESSION['pwv'] = (int) ($u['pw_version'] ?? 0);
   $_SESSION['remember'] = $remember ? 1 : 0;
   if ($remember) {
     remember_cookie();
@@ -429,11 +447,34 @@ function reset_row(string $token): array
   }
   return $r;
 }
+const PW_HISTORY = 3;
+/** Sets a user's password: checks the rules, refuses the current or the last PW_HISTORY
+    passwords, keeps the old one in the history and logs out every session of that user. */
+function set_password(int $uid, string $pass, bool $mustChange = false): void
+{
+  check_password_strength($pass);
+  $cur = (string) val('SELECT password_hash FROM users WHERE id = ?', [$uid]);
+  $old = array_column(rows('SELECT hash FROM password_history WHERE user_id = ? ORDER BY id DESC LIMIT ' . PW_HISTORY, [$uid]), 'hash');
+  foreach (array_filter([$cur, ...$old]) as $h) {
+    if (password_verify($pass, $h)) {
+      fail('Choose a password you haven’t used recently. It can’t be your current password or one of your last ' . PW_HISTORY . '.');
+    }
+  }
+  if ($cur !== '') {
+    insert('password_history', ['user_id' => $uid, 'hash' => $cur]);
+    $keep = array_column(rows('SELECT id FROM password_history WHERE user_id = ? ORDER BY id DESC LIMIT ' . PW_HISTORY, [$uid]), 'id');
+    q('DELETE FROM password_history WHERE user_id = ? AND id NOT IN (' . implode(',', array_map('intval', $keep ?: [0])) . ')', [$uid]);
+  }
+  q('UPDATE users SET password_hash = ?, pw_version = pw_version + 1, must_change = ?, pw_changed_at = NOW() WHERE id = ?', [
+    password_hash($pass, PASSWORD_DEFAULT),
+    $mustChange ? 1 : 0,
+    $uid,
+  ]);
+}
 function reset_finish(string $token, string $pass): void
 {
   $r = reset_row($token);
-  check_password_strength($pass);
-  update('users', ['password_hash' => password_hash($pass, PASSWORD_DEFAULT)], 'id = ?', [$r['user_id']]);
+  set_password((int) $r['user_id'], $pass);
   update('password_resets', ['used_at' => date('Y-m-d H:i:s')], 'id = ?', [$r['id']]);
   q('DELETE FROM login_attempts WHERE email = ? AND success = 0', [$r['email']]);
   audit('password_reset', 'user', (int) $r['user_id']);

@@ -194,6 +194,7 @@ const VIEWS = {
   'report-profit': viewReportProfit,
   staff: viewStaff,
   settings: viewSetProfile,
+  password: viewChangePassword,
   'settings-users': viewSettingsUsers,
   'settings-rules': viewSettingsRules,
   'settings-notify': viewSettingsNotify,

@@ -142,7 +142,7 @@ function viewSignIn() {
       <form id="lf" autocomplete="on"><label class="lg-in">${IC.mail}<input type="email" id="le" autocomplete="username" placeholder="Email" aria-label="Email" required></label>
         <label class="lg-in">${IC.lock}<input type="password" id="lp" autocomplete="current-password" placeholder="Password" aria-label="Password" required><button type="button" class="lg-eye" id="lpEye" aria-label="Show password">${IC.eye}</button></label>
         <div class="lg-row"><label class="lg-ck"><input type="checkbox" id="lr"> Remember me</label><a href="#" id="lgForgot">Forgot password?</a></div>
-        <div class="err" id="lerr" role="alert">${esc(ui.loginMsg || '')}</div><button class="btn red lg-btn">Login</button></form></div>
+        ${ui.loginOk ? `<div class="lg-ok" role="status">${IC.check} ${esc(ui.loginOk)}</div>` : ''}<div class="err" id="lerr" role="alert">${esc(ui.loginMsg || '')}</div><button class="btn red lg-btn">Login</button></form></div>
     <div class="lg-pow">${POWERED}</div></div>`;
 }
 function bindLogin() {
@@ -163,6 +163,7 @@ function bindLogin() {
     e.preventDefault();
     $('#lerr').textContent = '';
     ui.loginMsg = '';
+    ui.loginOk = '';
     const b = $('#lf .lg-btn');
     b.disabled = true;
     try {
@@ -182,20 +183,102 @@ function bindLogin() {
     }
   };
 }
-function passwordModal() {
+/* ---------- Change Password (a page of its own; opened from the menu under your name) ---------- */
+function viewChangePassword() {
+  const forced = App.me.must_change,
+    eye = (id) => `<button type="button" class="lg-eye" data-eye="${id}" aria-label="Show password">${IC.eye}</button>`,
+    fld = (id, label, ac, ph) => `<label class="sf"><span>${label} <i class="req">*</i></span><span class="pwin">${IC.lock}<input type="password" id="${id}" autocomplete="${ac}" placeholder="${ph}">${eye(id)}</span></label>`;
+  return {
+    title: 'Change Password',
+    icon: IC.lock,
+    crumb: 'Change Password',
+    sub: forced ? 'Your password was set by the owner. Choose your own password before you continue.' : 'Choose a new password for your account.',
+    html: `<form id="pwF" class="slw" autocomplete="on" novalidate><div class="pwg">
+      <div class="panel rh">${panelH(IC.lock, 'Your Password')}<div class="ipb">
+        ${forced ? `<div class="hint warn">${IC.info} You need to change your password before you can use the system.</div>` : ''}
+        <input type="email" autocomplete="username" value="${esc(App.me.email || '')}" hidden>
+        ${fld('pwC', forced ? 'Password you were given' : 'Current Password', 'current-password', 'Enter your current password')}
+        <hr>
+        ${fld('pwN', 'New Password', 'new-password', 'Enter a new password')}
+        ${fld('pwR', 'Confirm New Password', 'new-password', 'Type the new password again')}
+        <div class="pw-req" id="pwReq"><b>${IC.info} Your new password must:</b><ul>${PW_RULES.map(([, l], i) => `<li data-r="${i}">${IC.check}${l}</li>`).join('')}<li data-r="m">${IC.check}Match the confirmation</li><li data-r="d">${IC.check}Be different from your current password</li></ul>
+          <small class="muted">It also can’t be one of your last 3 passwords; this is checked when you save.</small></div>
+        <div class="err" id="pwErr" role="alert"></div>
+      </div></div>
+      <div class="panel rh">${panelH(IC.shieldCheck, 'Good to Know')}<div class="ipb">
+        <ul class="setap pwnote">
+          <li>${IC.shield}<span><b>You’ll log in again.</b> After saving, you are logged out here and log in with the new password.</span></li>
+          <li>${IC.shield}<span><b>Other devices are logged out.</b> Any phone or computer still logged in to your account is logged out too.</span></li>
+          <li>${IC.shield}<span><b>No old passwords.</b> You can’t reuse your current password or any of your last 3.</span></li>
+          <li>${IC.shield}<span><b>Forgot your current password?</b> Log out and use “Forgot password?” on the login page.</span></li>
+        </ul>
+      </div></div></div>
+      <div class="src-acts plain">${forced ? `<button type="button" class="btn big" id="pwOut">${IC.back} Log out</button>` : `<button type="button" class="btn big" id="pwCancel">Cancel</button>`}<span class="grow"></span><button class="btn red big" id="pwSave" disabled>${IC.check} Update Password</button></div></form>`,
+    bind: () => {
+      const c = $('#pwC'),
+        n = $('#pwN'),
+        r = $('#pwR'),
+        btn = $('#pwSave'),
+        check = () => {
+          const v = n.value,
+            ok = {};
+          PW_RULES.forEach(([re], i) => (ok[i] = re.test(v)));
+          ok.m = !!v && v === r.value;
+          ok.d = !!v && v !== c.value;
+          Object.entries(ok).forEach(([k, y]) => $(`#pwReq [data-r="${k}"]`).classList.toggle('ok', y));
+          btn.disabled = !c.value || !Object.values(ok).every(Boolean);
+        };
+      [c, n, r].forEach((el) => (el.oninput = check));
+      $$('#pwF [data-eye]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            const p = $('#' + b.dataset.eye),
+              show = p.type === 'password';
+            p.type = show ? 'text' : 'password';
+            b.innerHTML = show ? IC.eyeOff : IC.eye;
+            b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+          })
+      );
+      if ($('#pwCancel')) $('#pwCancel').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/' + navFor()[0][0]);
+      if ($('#pwOut')) $('#pwOut').onclick = () => $('#logout').click();
+      $('#pwF').onsubmit = async (e) => {
+        e.preventDefault();
+        if (btn.disabled) return;
+        $('#pwErr').textContent = '';
+        btn.disabled = true;
+        try {
+          const res = await API.post('auth.password', { current: c.value, new: n.value, confirm: r.value });
+          API.csrf = res.csrf;
+          pwDone();
+        } catch (x) {
+          $('#pwErr').textContent = x.message;
+          btn.disabled = false;
+        }
+      };
+      check();
+      c.focus();
+    },
+  };
+}
+/** "Password Changed" — then back to the login page. */
+function pwDone() {
+  const out = () => {
+    App.me = null;
+    App.S = null;
+    ui.loginMsg = '';
+    ui.loginOk = 'Password changed. Log in with your new password.';
+    ui.auth = 'login';
+    history.replaceState(null, '', location.pathname);
+    render();
+  };
   modal(
-    'Change your password',
-    `<label class="field">Current password<input type="password" id="pc"></label><label class="field">New password<input type="password" id="pn"></label><p class="muted" style="margin:0;font-size:12.5px">At least 8 characters, with an uppercase and a lowercase letter, a number and a special character (e.g. @ # $ %).</p>`,
-    [
-      { label: 'Cancel' },
-      {
-        label: 'Change password',
-        cls: 'primary',
-        fn: async (bg) => {
-          await API.post('auth.password', { current: fv(bg, 'pc'), new: fv(bg, 'pn') });
-          toast('Password changed');
-        },
-      },
-    ]
+    '',
+    `<div class="done"><div class="done-ic">${IC.check}</div><h2>Password Changed</h2><p>Your password has been updated.</p>
+      <div class="done-note">${IC.info}<span>For your security you’ve been logged out on this and every other device. Log in again with your new password.</span></div></div>`,
+    [{ label: `${IC.lock} Log In Again`, cls: 'primary red', fn: async () => out() }],
+    'done-m'
   );
+  // however the window is closed, go to the login page (this session has ended)
+  const bg = $$('.modal-bg').pop();
+  if (bg) new MutationObserver((m, o) => !document.body.contains(bg) && (o.disconnect(), App.me && out())).observe(document.body, { childList: true, subtree: true });
 }

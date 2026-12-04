@@ -78,6 +78,9 @@ function viewSoon(view) {
 const SUBPAGES = { 'logbook-edit': 'logbooks', 'logbook-view': 'logbooks', 'payment-view': 'payments', 'customer-view': 'customers', 'sales-view': 'sales-records', 'sourcing-edit': 'sourcing-records', 'inventory-vehicle': 'inventory-records', 'inventory-inspection': 'inventory-inspect' };
 function currentView() {
   const v = location.hash.replace(/^#\/?/, '');
+  // a password the owner set must be changed first
+  if (App.me && App.me.must_change) return 'password';
+  if (v === 'password') return v;
   const nav = navFor().map((n) => n[0]);
   if (SUBPAGES[v] && nav.includes(SUBPAGES[v])) return v;
   return nav.includes(v) ? v : nav[0];
@@ -204,7 +207,8 @@ function render() {
   };
   $('#chpw').onclick = (e) => {
     e.preventDefault();
-    passwordModal();
+    ui.pw = null;
+    location.hash = '#/password';
   };
   $$('[data-car]').forEach(
     (b) =>

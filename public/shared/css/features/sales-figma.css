@@ -612,3 +612,19 @@
 .modal .field .setsw.box { cursor: pointer; font-weight: 400; }
 .modal .field .setsw b { font-weight: 600; }
 .pysch b { white-space: nowrap; }
+
+/* ---------- Change Password page ---------- */
+.pwg { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.pwg .panel { margin: 0; }
+.pwin { display: flex; align-items: center; gap: 8px; border: 1px solid #cfd5dd; border-radius: 6px; padding: 0 6px 0 10px; height: 40px; background: #fff; }
+.pwin:focus-within { border-color: #93b4f5; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.pwin > svg { width: 16px; height: 16px; color: #6b7280; flex: none; }
+.panel.rh .pwin input { border: 0 !important; box-shadow: none !important; flex: 1; height: 36px; padding: 0 !important; outline: 0; background: transparent; }
+.pwin .lg-eye svg { width: 18px; height: 18px; }
+.pwg .pw-req small { display: block; margin: 8px 0 0 26px; }
+.pwnote li { align-items: flex-start; }
+.pwnote li svg { margin-top: 1px; flex: none; }
+.pwnote b { color: #111827; }
+.lg-ok { display: flex; align-items: center; gap: 8px; background: #ecfdf3; border: 1px solid #bbe5c9; color: #15803d; border-radius: 8px; padding: 9px 12px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.lg-ok svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 900px) { .pwg { grid-template-columns: 1fr; } }
