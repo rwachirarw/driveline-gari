@@ -169,7 +169,7 @@ const VIEWS = {
   approvals: viewApprovals,
   commissions: viewCommissions,
   stocktake: viewStocktake,
-  dashboard: viewDashboard,
+  dashboard: viewHome,
   stock: viewStock,
   create: viewCreate,
   logbookmgmt: viewLogbookMgmt,
