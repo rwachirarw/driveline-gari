@@ -163,9 +163,10 @@ function render() {
   const grp = navGroupOf(nav, navKey),
     roleName = { owner: 'Owner', manager: 'Yard Manager', sales: 'Sales' }[App.me.role] || '';
   app.innerHTML = `<div class="shell">
-    <aside class="side"><a href="#/${nav[0][0]}" class="side-brand">${brandHTML()}</a><nav class="nav">${navHTML(nav, navKey)}</nav>${POWERED}</aside>
+    <aside class="side" id="side" aria-label="Main menu"><button type="button" class="side-x" id="sideX" aria-label="Close menu">${IC.x}</button><a href="#/${nav[0][0]}" class="side-brand">${brandHTML()}</a><nav class="nav">${navHTML(nav, navKey)}</nav>${POWERED}</aside>
+    <div class="side-dim" id="sideDim" hidden></div>
     <main class="main">
-      <header class="topbar"><div class="userbox"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
+      <header class="topbar"><button type="button" class="burger" id="burger" aria-label="Open menu" aria-controls="side" aria-expanded="false"><i></i><i></i><i></i></button><div class="userbox"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
           <div class="dd-menu" id="bellM" hidden>${al.length ? al.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('') : '<span class="muted">Nothing needs attention.</span>'}</div></div>
         <div class="dd"><button class="me" id="meB"><span class="avatar">${initials(App.me.name)}</span><span class="me-n"><b>${esc(App.me.name.split(' ')[0])}</b><small>${roleName}</small></span>${IC.chevD}</button>
           <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Log out</a></div></div></div></header>
@@ -175,6 +176,27 @@ function render() {
         <div class="content">${V.tools ? `<div class="toolbar">${V.tools}</div>` : ''}${V.html}</div>
       </div>
     </main></div>`;
+  // phones: the side menu is a drawer opened from the ☰ button
+  const drawer = (open) => {
+    document.body.classList.toggle('nav-on', open);
+    $('#sideDim').hidden = !open;
+    $('#burger').setAttribute('aria-expanded', open);
+    if (open) $('#sideX').focus();
+  };
+  $('#burger').onclick = () => drawer(true);
+  $('#sideX').onclick = $('#sideDim').onclick = () => drawer(false);
+  $$('#side a').forEach((a) => a.addEventListener('click', () => drawer(false)));
+  document.body.classList.remove('nav-on');
+  if (!window.__navEsc) {
+    window.__navEsc = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('nav-on')) {
+        document.body.classList.remove('nav-on');
+        const d = $('#sideDim');
+        if (d) d.hidden = true;
+      }
+    });
+  }
   $$('[data-navgrp]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -249,3 +271,47 @@ window.addEventListener('hashchange', () => {
 });
 
 ('use strict');
+
+/* ---------- phones: record tables become cards ----------
+   Each cell gets its column name (data-label) so CSS can show it above the value when the
+   table is stacked as cards (see "Record tables as cards" in layout/app-shell.css). A watcher
+   relabels rows that are redrawn by searches and filters. */
+function tblLabels(root = document) {
+  root.querySelectorAll('.tbl-wrap > table.tbl, table.tbl.sut').forEach((t) => {
+    const heads = [];
+    t.querySelectorAll('thead tr:first-child > th').forEach((th) => {
+      const n = +th.getAttribute('colspan') || 1,
+        l = th.textContent.replace(/\s+/g, ' ').trim();
+      for (let i = 0; i < n; i++) heads.push(l);
+    });
+    if (!heads.length) return;
+    t.classList.add('mcard');
+    t.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
+      let i = 0;
+      [...tr.children].forEach((td) => {
+        if (td.dataset.label === undefined) td.dataset.label = +td.getAttribute('colspan') > 1 ? '' : heads[i] || '';
+        i += +td.getAttribute('colspan') || 1;
+      });
+    });
+  });
+}
+(() => {
+  let queued = false;
+  const run = () => {
+    queued = false;
+    tblLabels();
+  };
+  const start = () => {
+    const app = document.getElementById('app');
+    if (!app) return;
+    new MutationObserver(() => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(run);
+      }
+    }).observe(app, { childList: true, subtree: true });
+    run();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();

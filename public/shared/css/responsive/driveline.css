@@ -60,26 +60,7 @@
   .me-n {
     display: none;
   }
-  .side {
-    position: static;
-    height: auto;
-    padding: 8px 0;
-    flex-direction: column;
-  }
-  .side .nav {
-    flex-direction: row;
-    overflow-x: auto;
-    width: 100%;
-  }
-  .side .nav a {
-    margin: 0;
-    border-radius: 8px;
-    padding: 8px 12px;
-    white-space: nowrap;
-  }
-  .powered {
-    display: none;
-  }
+  /* the side menu is a drawer on phones: see layout/app-shell.css */
   .content {
     padding: 14px 12px 40px;
   }
