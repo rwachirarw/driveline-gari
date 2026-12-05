@@ -664,3 +664,56 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+@media (max-width: 860px) {
+  /* Users & Roles: no side margins on the stacked table, and a tighter card:
+     name / role + last login / active switch with the ⋮ menu on the same line */
+  table.tbl.sut.mcard {
+    margin: 0 !important;
+  }
+  table.tbl.sut.mcard tbody {
+    padding: 4px 12px 2px;
+  }
+  table.tbl.sut.mcard tr {
+    gap: 8px 14px;
+    padding: 12px 14px;
+  }
+  table.tbl.sut.mcard td:last-child:has(button, .btn) {
+    grid-column: auto;
+    align-self: end;
+    justify-self: end;
+    padding-top: 0 !important;
+    border-top: 0 !important;
+  }
+  table.tbl.sut.mcard td:nth-last-child(2) {
+    align-self: end;
+  }
+  .subar {
+    padding: 12px !important;
+    gap: 10px;
+  }
+  .subar .qbox {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 640px) {
+  /* report filter bar: each filter full width, Generate button on its own line */
+  .rpbar {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+  .rpbar .ff,
+  .rpbar .ff select,
+  .rpbar .ff input,
+  .rpbar > .btn {
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .rpbar > .btn {
+    justify-content: center;
+  }
+  /* phone browsers can't show a PDF inside the page: keep the file card with its download button */
+  .lbcopy iframe {
+    display: none;
+  }
+}
