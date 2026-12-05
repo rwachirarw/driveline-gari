@@ -717,3 +717,34 @@
     display: none;
   }
 }
+@media (max-width: 640px) {
+  /* form footers: the main (red) button runs full width underneath, the others share a row above it */
+  .src-acts {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .src-acts > .grow {
+    display: none;
+  }
+  .src-acts > .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .src-acts > .btn.red,
+  .src-acts > .btn.primary {
+    order: 10;
+    flex-basis: 100%;
+  }
+  .src-acts > small,
+  .src-acts > .req-n {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+@media (max-width: 640px) {
+  .src-acts.in {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+}
