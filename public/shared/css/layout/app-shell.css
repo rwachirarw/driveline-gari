@@ -748,3 +748,31 @@
     padding-right: 14px !important;
   }
 }
+@media (max-width: 860px) {
+  /* header on phones: tall enough that the user card and ☰ sit fully above the page */
+  .topbar {
+    height: 96px;
+    align-items: flex-start;
+  }
+  .userbox {
+    padding: 3px 8px 3px 6px;
+    height: 44px;
+    box-sizing: border-box;
+  }
+  .userbox .bell {
+    padding: 4px 6px;
+  }
+  .userbox .bell svg {
+    width: 22px;
+    height: 22px;
+  }
+  .userbox .avatar {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 13px !important;
+  }
+  .burger {
+    width: 44px;
+    height: 44px;
+  }
+}
