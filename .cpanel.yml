@@ -1,11 +1,13 @@
 ---
-# cPanel Git Version Control: "Deploy HEAD Commit" copies the code into the test site.
+# LIVE SITE (driveline.shilingilabs.co.ke). This file is only on the "live" branch.
+# cPanel Git Version Control: "Deploy HEAD Commit" copies the code into the live site.
+# The test site deploys from "main", whose copy of this file points at driveline-gari-test.
 # Only code folders are copied, so server-only files are never touched: app/config.php,
 # app/storage/, app/seed/, public/uploads/, the server's .htaccess / .user.ini / php.ini.
 # public/setup.php (the installer) is not deployed.
 deployment:
   tasks:
-    - export DEPLOYPATH=/home3/njiasmar/driveline-gari-test
+    - export DEPLOYPATH=/home3/njiasmar/driveline-gari
     - /bin/mkdir -p $DEPLOYPATH/app $DEPLOYPATH/public $DEPLOYPATH/sql
     - /bin/cp -R app/api app/lib app/bootstrap.php app/config.sample.php $DEPLOYPATH/app/
     - /bin/cp -R public/admin public/api public/shared public/index.html $DEPLOYPATH/public/
