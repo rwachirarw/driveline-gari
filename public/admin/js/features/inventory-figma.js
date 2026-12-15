@@ -1121,7 +1121,9 @@ function viewInventoryVehicle() {
           ['Odometer:', invKm(c)],
           ['Fuel Level:', l && l.fuel_level ? invFuel(l.fuel_level) : '—'],
           ['Condition:', invCondDot(c.condition)],
-        ])}</div>
+          ['Asking Price:', num(c.ask) ? esc(KES(c.ask)) : '<span class="amb">Not set</span>'],
+          mgr ? ['Lowest Price:', num(c.floor) ? esc(KES(c.floor)) : '—'] : null,
+        ])}${mgr && c.status !== 'sold' ? `<div class="vprice"><button type="button" class="btn sm red-o" id="vPrice">${IC.tag} ${num(c.ask) ? 'Change price' : 'Set asking price'}</button><small class="muted">Fills the asking price on New Sale</small></div>` : ''}</div>
         <div class="panel rh">${panelH(IC.people, 'Ownership & Terms')}${ownership}</div>
         <div class="panel rh">${panelH(IC.clipCheck, 'Inspection & History')}${latest}
           <h4 class="vsub">Status History</h4>
@@ -1134,6 +1136,7 @@ function viewInventoryVehicle() {
     bind: () => {
       invBindActions();
       $('#vPrint').onclick = () => window.print();
+      if ($('#vPrice')) $('#vPrice').onclick = () => invPriceModal(c);
       $('#vBack').onclick = () => (location.hash = '#/inventory-records');
       $$('[data-ins]').forEach(
         (a) =>
@@ -1264,4 +1267,31 @@ function viewInventoryInspection() {
         };
     },
   };
+}
+
+/** Set the asking price (and the lowest price staff may sell at) of a car in stock. */
+function invPriceModal(c, done) {
+  const v = (n) => (num(n) ? String(Math.round(num(n))) : '');
+  modal(
+    `Asking Price · ${esc(c.plate || c.stock_no || '')}`,
+    `<p class="muted" style="margin:0 0 12px">${esc(invName(c))}${c.year ? ' · ' + c.year : ''}. The asking price fills New Sale; staff can't sell below the lowest price without the owner.</p>
+     <label class="field"><span>Asking Price (KES) <i class="req">*</i></span><input id="pAsk" inputmode="numeric" value="${v(c.ask)}" placeholder="e.g. 850000"></label>
+     <label class="field"><span>Lowest Price (KES) <small class="muted">(optional)</small></span><input id="pFloor" inputmode="numeric" value="${v(c.floor)}" placeholder="e.g. 800000"></label>`,
+    [
+      { label: 'Cancel' },
+      {
+        label: `${IC.check} Save Price`,
+        cls: 'primary red',
+        fn: async (bg) => {
+          const ask = String(fv(bg, 'pAsk')).replace(/[^\d.]/g, ''),
+            floor = String(fv(bg, 'pFloor')).replace(/[^\d.]/g, '');
+          if (!num(ask)) throw new Error('Enter the asking price.');
+          if (floor && num(floor) > num(ask)) throw new Error('The lowest price cannot be above the asking price.');
+          await API.post('cars.price', { id: c.id, ask, floor });
+          await refresh(`Asking price saved for ${esc(c.plate || '')}`);
+          if (done) done(num(ask));
+        },
+      },
+    ]
+  );
 }

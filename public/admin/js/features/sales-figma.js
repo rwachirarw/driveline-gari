@@ -413,7 +413,7 @@ function viewSalesNew() {
           }</div>
         <div class="ipick-i sli"><div><span>Stock No.:</span>${c ? `<b class="ref">${esc(c.stock_no || '—')}</b>` : '<b class="nil">—</b>'}</div>
           <div><span>Inspection:</span>${c ? (l ? `<b class="tag ${l.result === 'passed' ? 'ok' : 'att'}">${l.result === 'passed' ? 'Passed' : 'Needs Attention'}${c.condition ? ' · ' + esc(INV_COND[c.condition] || c.condition) : ''}</b>` : '<b class="tag att">Not inspected</b>') : '<b class="nil">—</b>'}</div>
-          <div><span>Asking Price:</span>${c ? `<b class="tag">${x.ask ? esc(KES(x.ask)) : 'Not set'}</b>` : '<b class="nil">—</b>'}</div></div>
+          <div><span>Asking Price:</span>${c ? `<b class="tag">${x.ask ? esc(KES(x.ask)) : isMgr() ? `Not set · <a href="#" id="slSetAsk">Set it</a>` : 'Not set'}</b>` : '<b class="nil">—</b>'}</div></div>
         <div class="ipick-s2">${status}</div></div>
       ${c && c.status === 'prep' ? `<div class="hint warn">${IC.info} ${esc(c.plate)} has not passed inspection yet. You can still sell it, but check the car with the buyer.</div>` : ''}
       <div class="slg">
@@ -433,7 +433,7 @@ function viewSalesNew() {
         <div class="panel rh">${panelH(IC.tag, 'Sale & Pricing')}<div class="ipb">
           <div class="sg2"><label class="sf" data-k="date"><span>Sale Date <i class="req">*</i></span><input type="date" name="date" value="${esc(d.date)}" max="${S().today}"></label>
             <label class="sf" data-k="agent_id"><span>Salesperson <i class="req">*</i></span><select name="agent_id">${opts(staff.map((u) => [String(u.id), u.name]), String(d.agent_id || ''), 'Select')}</select></label></div>
-          <label class="sf"><span>Asking Price</span><span class="kes ro"><b>KES</b><input value="${x.ask ? K(x.ask) : '—'}" readonly tabindex="-1"><small>${c ? 'From inventory' : 'Fills from the vehicle'}</small></span></label>
+          <label class="sf"><span>Asking Price</span><span class="kes ro"><b>KES</b><input value="${x.ask ? K(x.ask) : '—'}" readonly tabindex="-1"><small>${c ? (x.ask ? 'From inventory' : 'Not set in inventory') : 'Fills from the vehicle'}</small></span></label>
           ${kes('price', 'Selling Price', 1, c ? '' : 'disabled')}
           <div class="sldisc ${x.disc > 0 ? 'on' : ''}"><span>Discount</span><b>${x.disc > 0 ? `${esc(KES(x.disc))} (${((x.disc / x.ask) * 100).toFixed(1)}%)` : x.disc < 0 ? `+ ${esc(KES(-x.disc))} above asking` : '—'}</b></div>
           <div class="sf" data-k="type"><span>Payment Type <i class="req">*</i></span><span class="sradios">${Object.entries(SL_TYPE).filter(([k]) => k !== 'credit' || cfg('sales_rules').installments !== false).map(([k, lb]) => `<label><input type="radio" name="type" value="${k}" ${d.type === k ? 'checked' : ''}> ${lb}</label>`).join('')}</span></div>
@@ -666,6 +666,15 @@ function bindSalesNew() {
         else Object.assign(f.d, { buyer_name: who, buyer_phone: (hold && hold.buyer_phone) || '' });
       }
       render();
+    };
+  if ($('#slSetAsk'))
+    $('#slSetAsk').onclick = (e) => {
+      e.preventDefault();
+      slCollect(f);
+      invPriceModal(car(f.car), (ask) => {
+        if (!num(f.d.price)) f.d.price = String(ask);
+        render();
+      });
     };
   if ($('#slChange'))
     $('#slChange').onclick = (e) => {
