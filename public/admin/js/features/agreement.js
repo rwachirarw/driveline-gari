@@ -107,7 +107,7 @@ function agrPageList(d) {
   ];
 }
 const agrPages = (d) => agrPageList(d).join('');
-const agrFile = (d) => `Sales_Agreement_${String(d.ref || '').replace(/[^A-Za-z0-9-]/g, '')}`;
+const agrFile = (d) => `Sales-Agreement-${String((d.vehicle && d.vehicle.reg) || d.ref || '').replace(/[^A-Za-z0-9-]/g, '')}`;
 function agrPrint(d, asPdf) {
   const t = document.title;
   document.title = agrFile(d);

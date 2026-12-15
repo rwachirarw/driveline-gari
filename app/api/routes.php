@@ -1026,6 +1026,11 @@ return [
           'This sale is waiting for the owner\'s approval. Release the logbook after it is approved.',
         );
       }
+      /* A sale whose agreement was generated on New Sale: the car is released only once the signed
+         copy is attached (Figma, 15 Dec 2026). */
+      if (in_array($to, ['initiated', 'transferred'], true) && !empty($s['agreement_gen']) && empty($s['agreement_file'])) {
+        fail('Upload the signed copy of the sales agreement first. The car can’t be released until it is attached.');
+      }
       if (
         $to === 'transferred' &&
         in_array($s['type'], ['credit', 'bank'], true) &&

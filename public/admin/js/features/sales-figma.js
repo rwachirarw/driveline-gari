@@ -503,26 +503,46 @@ function slAgrData(f) {
     comes: slComes(f),
   });
 }
+const slAgrName = (f) => {
+  const c = f.car ? car(f.car) : null;
+  return `Sales-Agreement-${String((c && c.plate) || (f.agr && f.agr.ref) || '').replace(/\s+/g, '')}.pdf`;
+};
+const slFileKind = (n) => (/\.pdf$/i.test(n || '') ? 'PDF' : /\.png$/i.test(n || '') ? 'PNG' : 'JPG');
+const slWhen = (s) => (s ? agrWhen(s).replace(/ \d{4},/, ',') : '');
 function slAgrCard(f, x, fileCard) {
   const ready = slAgrReady(f, x),
     comes = slComes(f),
     file = !!f.file,
     stale = f.agr && ready && agrKey({ ...slAgrData(f), ref: f.agr.ref }) !== agrKey(f.agr),
-    step = file ? 3 : f.agr && f.agr.printed_at ? 2 : f.agr ? 1 : 0,
-    st = (n, t) => `<span class="${step >= n ? (step > n || n === 3 ? 'done' : 'on') : ''}"><i>${step > n || (n === 3 && step === 3) ? '✓' : n}</i>${t}</span>`;
+    // Generated → Printed & signed → Signed copy attached (a copy signed on paper completes all three)
+    done = [!!f.agr || file, file, file],
+    cur = done.indexOf(false),
+    st = (n, t) => `<span class="${done[n - 1] ? 'done' : cur === n - 1 ? 'on' : ''}"><i>${done[n - 1] ? IC.check : n}</i>${t}</span>`;
+  const slot1 = f.agr
+    ? `<div class="agr-file">${'<i class="ftag pdf">PDF</i>'}<span class="t"><b>${esc(slAgrName(f))}</b><small>Generated ${esc(slWhen(f.agr.generated_at))}${f.agr.by ? ` · ${esc(f.agr.by)}` : ''}</small></span><button type="button" class="lnk" id="slAgrV">View</button><button type="button" class="lnk" id="slAgrP">Print</button><button type="button" class="lnk" id="slAgrG" ${ready ? '' : 'disabled'}>Regenerate</button></div>`
+    : `<div class="gen-row"><button type="button" class="agr-gen" id="slAgrG" ${ready ? '' : 'disabled'}>${IC.doc} Generate Agreement</button>${ready ? '<small class="agr-ready">✓ Customer, vehicle and prices filled</small>' : '<small class="agr-ready no">Unlocks once the customer, vehicle and selling price are filled in</small>'}</div>`;
+  const slot2 = file
+    ? `<div class="agr-file ok"><i class="ftag ${slFileKind(f.file.name) === 'PDF' ? 'pdf' : 'img'}">${slFileKind(f.file.name)}</i><span class="t"><b>${esc(f.file.name)}</b><small>✓ Signed · uploaded ${esc(slWhen(f.fileAt))}</small></span><button type="button" class="lnk" id="slFileV">View</button><button type="button" class="lnk" data-pick>Replace</button></div>`
+    : f.agr
+      ? `<div class="agr-wait"><i>!</i><span class="t"><b>Awaiting signed copy</b><small>Print, sign with the customer, then upload</small></span><button type="button" class="btn sm red-o" data-pick>Upload signed copy</button></div>`
+      : fileCard;
+  const msg = f.agr && file
+    ? '<p class="agr-msg ok">Agreement complete: generated, signed and attached. The car can be released once payment clears.</p>'
+    : file
+      ? '<p class="agr-msg ok">Signed copy attached. The car can be released once payment clears.</p>'
+      : f.agr
+        ? '<p class="agr-msg bad">The sale can be saved now. The car can’t be released until the signed copy is attached.</p>'
+        : '';
   return `<div class="panel rh slagr">${panelH(IC.doc, 'Sales Agreement <small>Generate it from this sale, print and sign, then attach the signed copy.</small>')}
     <div class="slagr-b">
       <div><h5>Comes with the car</h5><div class="comes">${SL_COMES.map(([k, key, label]) => `<label><input type="checkbox" name="${k}" ${comes[key] ? 'checked' : ''}> ${label}</label>`).join('')}</div>
         <small class="hint2">Prints on the “Spare tyres, jack, wheel spanner” line</small></div>
       <div><h5>Agreement status</h5><div class="agr-steps">${st(1, 'Generated')}<em></em>${st(2, 'Printed &amp; signed')}<em></em>${st(3, 'Signed copy attached')}</div></div>
       <hr>
-      <div><h5>1. Agreement (generated)</h5><div class="gen-row">${
-        f.agr
-          ? `<div class="agr-card ${file ? 'signed' : ''}">${IC.doc}<span class="t"><b>Sales Agreement · ${esc(f.agr.ref || '')}</b><small>${file ? 'Signed copy attached' : f.agr.printed_at ? 'Printed · awaiting signed copy' : 'Generated · print it for signing'}</small></span><button type="button" class="lnk" id="slAgrV">View</button><button type="button" class="lnk" id="slAgrP">Print</button><button type="button" class="lnk" id="slAgrG" ${ready ? '' : 'disabled'}>Regenerate</button></div>`
-          : `<button type="button" class="agr-gen" id="slAgrG" ${ready ? '' : 'disabled'}>${IC.doc} Generate Agreement</button>${ready ? '<small class="agr-ready">✓ Customer, vehicle and prices filled</small>' : '<small class="agr-ready no">Unlocks once the customer, vehicle and selling price are filled in</small>'}`
-      }</div>${stale ? `<div class="agr-stale">${IC.info} The sale changed after the agreement was generated. Click Regenerate and print the new copy.</div>` : ''}</div>
-      <div data-k="agreement"><h5>2. Signed copy</h5>${fileCard}<input type="file" id="slFile" accept="application/pdf,image/jpeg,image/png" hidden>
-        <small class="hint2">PDF, JPG or PNG · max 10 MB · already signed on paper? Upload it here</small></div>
+      <div><h5>1. Agreement (generated)</h5>${slot1}${stale ? `<div class="agr-stale">${IC.info} The sale changed after the agreement was generated. Click Regenerate and print the new copy.</div>` : ''}</div>
+      <div data-k="agreement"><h5>2. Signed copy</h5>${slot2}<input type="file" id="slFile" accept="application/pdf,image/jpeg,image/png" hidden>
+        ${file || f.agr ? '' : '<small class="hint2">PDF, JPG or PNG · max 10 MB · already signed on paper? Upload it here</small>'}</div>
+      ${msg ? `<div class="agr-msgs">${msg}</div>` : ''}
     </div></div>`;
 }
 function slAgrBind(f, again, err) {
@@ -556,6 +576,12 @@ function slAgrBind(f, again, err) {
         sub: `Attached to this sale · ${f.agr.ref || ''}`,
         onPrinted: () => again(),
       });
+  if ($('#slFileV'))
+    $('#slFileV').onclick = () => {
+      const u = URL.createObjectURL(f.file);
+      window.open(u, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    };
   if ($('#slAgrP'))
     $('#slAgrP').onclick = () => {
       f.agr.printed_at = f.agr.printed_at || agrStamp();
@@ -686,6 +712,7 @@ function bindSalesNew() {
       if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return err('The agreement must be a PDF, JPG or PNG.');
       slCollect(f);
       f.file = file;
+      f.fileAt = agrStamp();
       render();
     };
     $$('[data-pick]').forEach((b) => (b.onclick = () => fileIn.click()));
@@ -967,7 +994,7 @@ function viewSalesView() {
           ${row('Balance outstanding', `<span class="${owe ? 'r' : 'g'}">${esc(KES(s.balance))}</span>`, 'big')}
           <h4 class="vsub">Documents</h4>
           ${s.agreement_gen ? `<div class="dfile"><i class="ftag">DOC</i><div><b>Sales Agreement (generated)</b><span>${agrPill(s.agreement_gen, s.agreement_file)} · ${esc(agrWhen(s.agreement_gen.generated_at))}</span></div><button type="button" class="ib" id="svGenV" title="View" aria-label="View the generated agreement">${IC.eye}</button><button type="button" class="ib" id="svGenP" title="Print" aria-label="Print the generated agreement">${IC.print}</button></div>` : ''}
-          ${s.agreement_file ? `<div class="dfile"><i class="ftag">PDF</i><div><b>${esc(s.agreement_name || 'Sale agreement')}</b><span>${s.agreement_size ? srcMB(s.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sales.file&id=${s.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a><a class="ib" href="api/?r=sales.file&id=${s.id}&download=1" title="Download">${IC.dl}</a></div>` : `<div class="dfile none"><span>${s.agreement_gen ? 'Awaiting the signed copy.' : 'No signed agreement uploaded.'}</span><button type="button" class="btn sm red-o" id="svAg">${IC.upload} Upload</button><input type="file" id="svAgF" accept="application/pdf,image/jpeg,image/png" hidden></div>`}
+          ${s.agreement_file ? `<div class="dfile"><i class="ftag">PDF</i><div><b>${esc(s.agreement_name || 'Sale agreement')}</b><span>${s.agreement_size ? srcMB(s.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sales.file&id=${s.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a><a class="ib" href="api/?r=sales.file&id=${s.id}&download=1" title="Download">${IC.dl}</a></div>` : `<div class="dfile none"><span>${s.agreement_gen ? 'Awaiting the signed copy. The car can’t be released until it is attached.' : 'No signed agreement uploaded.'}</span><button type="button" class="btn sm red-o" id="svAg">${IC.upload} Upload</button><input type="file" id="svAgF" accept="application/pdf,image/jpeg,image/png" hidden></div>`}
           ${s.payments.filter((p) => p.has_proof).map((p) => `<div class="dfile"><i class="ftag">${/\.pdf$/i.test(p.proof_name || '') ? 'PDF' : 'IMG'}</i><div><b>${esc(p.proof_name || 'Proof of payment')}</b><span>${esc(p.ref)}</span></div><a class="ib" href="api/?r=payments.file&id=${p.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a></div>`).join('')}
         </div></div>
       </div>

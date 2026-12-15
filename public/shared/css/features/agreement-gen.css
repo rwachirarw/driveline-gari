@@ -628,3 +628,132 @@
     padding: 4px 6px;
   }
 }
+
+/* New Sale agreement slots (Figma, 15 Dec 2026: awaiting and complete states) */
+.agr-file,
+.agr-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 50px;
+  background: #fff;
+  min-width: 0;
+}
+.agr-file.ok {
+  border-color: #9bd8b0;
+  background: #f1fbf4;
+}
+.agr-file .ftag,
+.agr-wait > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  border-radius: 5px;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--red, #c8102e);
+}
+.agr-file .ftag.img {
+  background: #16a34a;
+}
+.agr-wait {
+  border-color: #f6c77a;
+  background: #fff7e8;
+}
+.agr-wait > i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e08a00;
+  font-size: 14px;
+}
+.agr-file .t,
+.agr-wait .t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.agr-file .t b,
+.agr-wait .t b {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agr-file .t small {
+  font-size: 11.5px;
+  color: var(--muted, #6b7280);
+}
+.agr-file.ok .t small {
+  color: #15803d;
+  font-weight: 600;
+}
+.agr-wait .t b {
+  color: #b45309;
+}
+.agr-wait .t small {
+  font-size: 11.5px;
+  color: #b45309;
+}
+.agr-wait .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.agr-file .lnk {
+  border: 0;
+  background: none;
+  color: var(--red, #c8102e);
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.agr-file .lnk:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.agr-msgs {
+  grid-column: 1 / -1;
+}
+.agr-msg {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.agr-msg.ok {
+  color: #15803d;
+}
+.agr-msg.bad {
+  color: #b91c1c;
+}
+.agr-steps span i svg {
+  width: 12px;
+  height: 12px;
+}
+.agr-steps span.done {
+  color: #111;
+  font-weight: 600;
+}
+.agr-steps span.done i {
+  background: #16a34a;
+  color: #fff;
+}
+@media (max-width: 700px) {
+  .agr-file,
+  .agr-wait {
+    flex-wrap: wrap;
+  }
+  .agr-file .t,
+  .agr-wait .t {
+    flex: 1 1 calc(100% - 40px);
+  }
+}
