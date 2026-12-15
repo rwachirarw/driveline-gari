@@ -1515,6 +1515,32 @@ return [
   ],
 
   /* ---------- consignment / sourced cars: seller agreement and payments to the seller ---------- */
+  /* Asking and lowest price from Inventory › Vehicle Details (15 Dec 2026): the asking price
+     fills New Sale. Cars that come in from Vehicle Sourcing have none until it is set here. */
+  'cars.price' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $c = car_or_fail(int_in($in, 'id'));
+      if ($c['status'] === 'sold') {
+        fail('This car has been sold. Its price can no longer be changed here.');
+      }
+      $ask = isset($in['ask']) && $in['ask'] !== '' ? money_in($in, 'ask') : null;
+      $floor = isset($in['floor']) && $in['floor'] !== '' ? money_in($in, 'floor') : null;
+      if ($ask === null || $ask <= 0) {
+        fail('Enter the asking price.');
+      }
+      if ($floor !== null && $floor > $ask) {
+        fail('The lowest price cannot be above the asking price.');
+      }
+      update('cars', ['ask_price' => $ask, 'floor_price' => $floor, 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$c['id']]);
+      audit('car_update', 'car', (int) $c['id'], [
+        'ask_price' => [$c['ask_price'], $ask],
+        'floor_price' => [$c['floor_price'], $floor],
+      ]);
+      return ['ok' => true];
+    },
+  ],
   'cars.agreement' => [
     'POST',
     function ($in) {
