@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Small, idempotent schema upgrades. Runs automatically (once) after an update is uploaded,
  * so nobody has to run SQL by hand. Each step checks before it changes anything.
  */
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 function column_exists(string $table, string $col): bool
 {
@@ -393,6 +393,15 @@ function migrate(): void
     // a forgotten-password reset share the password_resets table
     if (!column_exists('password_resets', 'purpose')) {
       db()->exec("ALTER TABLE password_resets ADD COLUMN purpose VARCHAR(10) NOT NULL DEFAULT 'reset'");
+    }
+  }
+  if ($v < 15) {
+    // v15: the Sales Agreement generated from the form (Figma, 15 Dec 2026): what was filled in,
+    // kept so the same agreement can be shown and printed again
+    foreach (['sourcings', 'sales'] as $t) {
+      if (!column_exists($t, 'agreement_gen')) {
+        db()->exec("ALTER TABLE $t ADD COLUMN agreement_gen MEDIUMTEXT NULL");
+      }
     }
   }
   set_setting('schema_version', (string) SCHEMA_VERSION);

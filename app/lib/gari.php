@@ -218,6 +218,7 @@ function sale_figures(array $s): array
   );
   $s['pay_status'] = $s['reserved'] ? 'reserved' : ($s['balance'] === null ? 'unknown' : ($s['balance'] <= 0 ? 'paid' : ($late ? 'overdue' : 'partial')));
   $s['agreement_file'] = !empty($s['agreement_file']);
+  $s['agreement_gen'] = agreement_gen_out($s['agreement_gen'] ?? null);
   return $s;
 }
 function loan_figures(array $l): array
@@ -466,6 +467,9 @@ function app_state(array $u): array
       'reserved_for' => $c['reserved_for'] ?? null,
       'reserved_until' => $c['reserved_until'] ?? null,
       'updated_at' => $c['updated_at'] ?? null,
+      // printed on the Sales Agreement, which sales staff generate on New Sale
+      'logbook_no' => $c['logbook_no'] ?? null,
+      'engine_no' => $c['engine_no'] ?? null,
     ];
     if ($mgr) {
       $o['buy'] = $c['buy_price'] === null ? null : (float) $c['buy_price'];
