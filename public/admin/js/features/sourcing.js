@@ -90,6 +90,7 @@ function srcOpen(r) {
     onFile: !!r.agreement_file,
     fileName: r.agreement_name || '',
     fileSize: r.agreement_size || 0,
+    agr: r.agreement_gen || null,
     d: { ...r, buyer_type: r.buyer_type || 'staff' },
   };
   location.hash = '#/sourcing-add';
@@ -207,7 +208,7 @@ function srcFieldsHTML(f, edit) {
       <label class="sf"><span>Balance <small class="auto">Auto-calculated</small></span><span class="kes ro"><b>KES</b><input id="srcBal" value="${bal}" placeholder="0.00" readonly tabindex="-1"></span></label>
       ${money('commission', 'Commission', '', false)}
       <label class="sf w2" data-k="arrangement">${lab('arrangement', 'Payment Arrangement')}<input name="arrangement" maxlength="500" value="${esc(d.arrangement || '')}" placeholder="e.g. Balance within 30 days"></label>
-      <div class="sf w2" data-k="agreement"><span>Sourcing Agreement <small class="opt">(optional)</small><small class="auto">PDF, JPG or PNG · max 10 MB</small></span>${fileCard}<input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
+      <div class="sf w2" data-k="agreement"><div class="agr-in">${srcAgrSlot(f)}</div><input type="file" id="srcFile" accept="application/pdf,image/jpeg,image/png" hidden></div>
     </div>`
     }
   </div>`;
@@ -395,6 +396,8 @@ function bindSrcFields(root, f, onErr) {
       f.file = file;
       const slot = $('[data-k="agreement"]', root);
       slot.classList.remove('bad');
+      onErr('');
+      if ($('.agr-in', slot)) return srcAgrRefresh(root, f, onErr);
       $('.sfile, .sdrop', slot).outerHTML =
         `<div class="sfile">${IC.doc}<b>${esc(file.name)}</b><span>${srcMB(file.size)}</span><button type="button" class="btn sm" data-pick>${IC.upload} Replace</button></div>`;
       $('[data-pick]', slot).onclick = () => fileIn.click();
@@ -402,6 +405,12 @@ function bindSrcFields(root, f, onErr) {
     };
   $$('[data-pick]', root).forEach((b) => (b.onclick = () => fileIn.click()));
   fileIn.onchange = (e) => take(e.target.files[0]);
+  srcAgrBind(root, f, onErr);
+  // "ready to generate" follows the form as it is filled in
+  $$('input, select', $('.sform', root)).forEach((el) => {
+    if (el.type === 'file') return;
+    el.addEventListener('change', () => srcAgrRefresh(root, f, onErr));
+  });
   const slot = $('[data-k="agreement"]', root);
   slot.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -414,6 +423,86 @@ function bindSrcFields(root, f, onErr) {
     take(e.dataTransfer.files[0]);
   });
   if (typeof srcDupWatch === 'function') srcDupWatch(root, f);
+}
+
+/* ---------- generated Sales Agreement (Figma, 15 Dec 2026) ----------
+   Yard Owned only: Generate Agreement fills the Driveline template from the form; after printing and
+   signing, the signed copy is uploaded. Status: Not added → Awaiting signed copy → Signed. */
+const srcAgrReady = (d) => !!(d.plate && d.make && d.model && d.seller_name && num(d.agreed_price) > 0 && String(d.deposit ?? '') !== '');
+const srcRefOf = (f) => {
+  const r = f.id && srcRec(f.id);
+  return r ? r.ref : f.ref || '';
+};
+function srcAgrSlot(f) {
+  const d = f.d,
+    ready = srcAgrReady(d),
+    file = f.file || f.onFile,
+    fresh = f.agr && ready ? agrFromSourcing(d, srcRefOf(f) || f.agr.ref) : null,
+    stale = f.agr && fresh && agrKey({ ...fresh, ref: f.agr.ref }) !== agrKey(f.agr);
+  const right = f.file
+    ? `<div class="sfile">${IC.doc}<b>${esc(f.file.name)}</b><span>${srcMB(f.file.size)}</span><button type="button" class="btn sm" data-pick>${IC.upload} Replace</button></div>`
+    : f.onFile
+      ? `<div class="sfile"><i class="ftag">${srcFileKind(f.fileName)}</i><b>${esc(f.fileName || 'Signed copy')}</b><span>${srcMB(f.fileSize)}</span><button type="button" class="btn sm" data-pick>${IC.upload} Replace</button></div>`
+      : `<div class="sdrop" data-pick>${IC.upload}<span>Upload signed copy · <u>browse</u></span></div>`;
+  const left = f.agr
+    ? `<div class="agr-card ${file ? 'signed' : ''}">${IC.doc}<span class="t"><b>Sales Agreement</b><small>${file ? 'Signed copy attached' : 'Awaiting signed copy'}</small></span><button type="button" class="lnk" data-agr-view>View</button><button type="button" class="lnk" data-agr-gen ${ready ? '' : 'disabled'}>Regenerate</button></div>`
+    : `<button type="button" class="agr-gen" data-agr-gen ${ready ? '' : 'disabled'} title="${ready ? 'Open the agreement preview' : 'Fill in the seller, vehicle and prices first'}">${IC.doc} Generate Agreement</button>`;
+  return `<span class="agr-lab"><span>Sourcing Agreement <small class="opt">(optional)</small></span>${
+    f.agr ? agrPill(f.agr, file) : ready ? '<small class="agr-ready">✓ Details filled · ready to generate</small>' : '<small class="agr-ready no">Fill in seller, vehicle and prices to generate</small>'
+  }</span><div class="agr-two ${f.agr ? 'has' : ''}">${left}${right}</div>${
+    stale ? `<div class="agr-stale">${IC.info} The form changed after the agreement was generated. Click Regenerate and print the new copy.</div>` : ''
+  }`;
+}
+function srcAgrRefresh(root, f, onErr) {
+  const box = $('[data-k="agreement"] .agr-in', root);
+  if (!box) return;
+  srcCollect(root, f);
+  box.innerHTML = srcAgrSlot(f);
+  const fileIn = $('#srcFile', root);
+  $$('[data-pick]', box).forEach((b) => (b.onclick = () => fileIn.click()));
+  srcAgrBind(root, f, onErr);
+}
+function srcAgrBind(root, f, onErr) {
+  const box = $('[data-k="agreement"] .agr-in', root);
+  if (!box) return;
+  const view = $('[data-agr-view]', box);
+  if (view) view.onclick = () => agrModal(f.agr, { sub: `Generated for ${f.agr.ref || 'this record'}` });
+  const gen = $('[data-agr-gen]', box);
+  if (!gen) return;
+  gen.onclick = async () => {
+    srcCollect(root, f);
+    const d = f.d;
+    if (!srcAgrReady(d)) return onErr('Fill in the vehicle, the seller and the prices first.');
+    gen.disabled = true;
+    try {
+      // the agreement carries the record number, so an unsaved form is kept as a draft first
+      if (!f.id) {
+        const r = await API.post('sourcing.save', srcPayload(f));
+        f.id = r.id;
+        f.ref = r.ref;
+        await loadState();
+        const h = $('.page-t h1');
+        if (h && !$('.draft-b', h)) h.insertAdjacentHTML('beforeend', `<span class="pill draft-b">Draft · ${esc(r.ref)}</span>`);
+      }
+      const data = agrFromSourcing(d, srcRefOf(f));
+      onErr('');
+      agrModal(data, {
+        sub: `Filled in from this form · ${[d.plate, d.make, d.model].filter(Boolean).join(' ')} · seller ${d.seller_name}`,
+        attachLabel: 'Attach to Record',
+        onAttach: async (x) => {
+          await API.post('sourcing.agreement_gen', { id: f.id, data: x });
+          f.agr = x;
+          if (document.body.contains(root)) srcAgrRefresh(root, f, onErr);
+          else render();
+          toast(`Agreement attached to ${esc(x.ref)} · awaiting the signed copy`);
+        },
+      });
+    } catch (x) {
+      onErr(esc(x.message));
+    } finally {
+      gen.disabled = false;
+    }
+  };
 }
 
 /* ---------- Add Sourced Vehicle (Figma, 1 Dec 2026) ----------
@@ -505,7 +594,7 @@ function srcReviewHTML(f) {
             ['Commission', num(d.commission) ? KES(d.commission) : ''],
             ['Payment Arrangement', d.arrangement],
           ])
-    }</div><div>${fileBox}${third ? `<p class="muted tp-sig">Signed by ${esc(d.owner_name || 'the owner')} and ${esc(App.me?.name || 'you')} · ${esc(srcDate(d.sourcing_date))}</p>` : ''}<div class="safter"><b>After saving</b><span>${after}</span></div></div></div>`,
+    }</div><div>${!third && f.agr ? `<div class="agr-card ${file ? 'signed' : ''}" style="margin-bottom:10px">${IC.doc}<span class="t"><b>Sales Agreement (generated)</b><small>${file ? 'Signed copy attached' : 'Awaiting signed copy'}</small></span><button type="button" class="lnk" id="srcAgrV">View</button></div>` : ''}${fileBox}${third ? `<p class="muted tp-sig">Signed by ${esc(d.owner_name || 'the owner')} and ${esc(App.me?.name || 'you')} · ${esc(srcDate(d.sourcing_date))}</p>` : ''}<div class="safter"><b>After saving</b><span>${after}</span></div></div></div>`,
     'wide'
   );
   return `<div class="panel rpanel"><h3 class="rpanel-h">${IC.list} Review Details</h3>
@@ -519,7 +608,7 @@ function viewSourcingAdd() {
   return {
     title: 'Add Sourced Vehicle',
     icon: IC.target,
-    badge: review || f.id ? `<span class="pill draft-b">Draft${f.id ? ` · SRC-${String(f.id).padStart(4, '0')}` : ''}</span>` : '',
+    badge: review || f.id ? `<span class="pill draft-b">Draft${f.id ? ` · ${esc(srcRefOf(f))}` : ''}</span>` : '',
     sub: step === 0 ? 'Start by choosing how the yard is getting this car.' : review ? 'Review the captured details before saving.' : `Fill in the details below to register a ${third ? 'third-party' : 'yard-owned'} vehicle.`,
     head: step > 0 ? `<span class="stype-pill ${third ? 'third' : ''}"><i></i>Sourcing type: ${third ? 'Third-Party' : 'Yard Owned'}<a href="#" id="srcType">Change</a></span>` : '',
     html: `<form id="srcF" class="srcw" autocomplete="off" novalidate>
@@ -604,6 +693,7 @@ function bindSourcingAdd() {
           render();
         })
     );
+    if ($('#srcAgrV')) $('#srcAgrV').onclick = () => agrModal(f.agr, { sub: `Generated for ${f.agr.ref || 'this record'}` });
     $('#srcBack').onclick = () => {
       f.step = 1;
       render();
@@ -1195,7 +1285,10 @@ function srcModal(r) {
     over = srcOverdue(r),
     fileRow = r.agreement_file
       ? `<div class="dfile"><i class="ftag">${srcFileKind(r.agreement_name)}</i><div><b>${esc(r.agreement_name || 'Agreement')}</b><span>${srcFileKind(r.agreement_name)}${r.agreement_size ? ' · ' + srcMB(r.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sourcing.file&id=${r.id}" target="_blank" rel="noopener" title="View" aria-label="View agreement">${IC.eye}</a><a class="ib" href="api/?r=sourcing.file&id=${r.id}&download=1" title="Download" aria-label="Download agreement">${IC.dl}</a></div>`
-      : '<div class="muted">No agreement uploaded.</div>';
+      : `<div class="muted">${r.agreement_gen ? 'Signed copy not uploaded yet.' : 'No agreement uploaded.'}</div>`;
+  const genRow = r.agreement_gen
+    ? `<div class="dfile"><i class="ftag">DOC</i><div><b>Sales Agreement (generated)</b><span>${agrPill(r.agreement_gen, r.agreement_file)} · ${esc(agrWhen(r.agreement_gen.generated_at))}</span></div><button type="button" class="ib" id="srcAgrV" title="View" aria-label="View the generated agreement">${IC.eye}</button><button type="button" class="ib" id="srcAgrP" title="Print" aria-label="Print the generated agreement">${IC.print}</button></div>`
+    : '';
   const vehicle = box(
     IC.car,
     'Vehicle Details',
@@ -1233,7 +1326,7 @@ function srcModal(r) {
         ${box(IC.user, 'Buyer Details', r.buyer_type ? rows([['Buyer Type', (S().sourcing_buyers || {})[r.buyer_type] || (r.buyer_type === 'owner' ? 'Business Owner' : 'Yard Staff')], ['Full Name', r.buyer_name], ['National ID', r.buyer_id_no], ['KRA PIN', r.buyer_kra], ['Phone Number', r.buyer_phone]]) : '<div class="muted">No buyer recorded.</div>')}
       </div>
       ${box(IC.tag, 'Payments to Seller', payTable, canPay ? `<button type="button" class="btn sm red-o" id="srcPayB">${IC.plus} Record Payment</button>` : '', 'wide2')}
-      ${box(IC.doc, 'Terms and Documents', rows([['Commission', num(r.commission) ? KES(r.commission) : ''], ['Payment Arrangement', r.arrangement]]) + fileRow)}
+      ${box(IC.doc, 'Terms and Documents', rows([['Commission', num(r.commission) ? KES(r.commission) : ''], ['Payment Arrangement', r.arrangement]]) + genRow + fileRow)}
       </div>`
     : `<div class="dstats">
         ${stat('Agreed Price (to owner)', srcKES(r.agreed_price), 'Paid to owner after the sale')}
@@ -1310,6 +1403,8 @@ function srcModal(r) {
     'xwide'
   );
   bg.classList.add('src-m');
+  if ($('#srcAgrV', bg)) $('#srcAgrV', bg).onclick = () => agrModal(r.agreement_gen, { sub: `${r.ref} · ${[r.plate, r.make, r.model].filter(Boolean).join(' ')}` });
+  if ($('#srcAgrP', bg)) $('#srcAgrP', bg).onclick = () => agrPrint(r.agreement_gen);
   if ($('#srcPayB', bg))
     $('#srcPayB', bg).onclick = () => {
       bg._close();
@@ -1343,6 +1438,7 @@ function srcEdit(r) {
     onFile: !!r.agreement_file,
     fileName: r.agreement_name || '',
     fileSize: r.agreement_size || 0,
+    agr: r.agreement_gen || null,
     d: { ...r, buyer_type: r.buyer_type || 'staff' },
     orig: r.ownership,
     editing: true,

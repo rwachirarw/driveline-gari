@@ -168,6 +168,17 @@ return [
       return ['ok' => true];
     },
   ],
+  /* The agreement generated from Add Sourced Vehicle (Figma, 15 Dec 2026). */
+  'sourcing.agreement_gen' => [
+    'POST',
+    function ($in) {
+      require_user('manager');
+      $r = sourcing_or_fail(int_in($in, 'id'));
+      update('sourcings', ['agreement_gen' => agreement_gen_in($in)], 'id = ?', [$r['id']]);
+      audit('sourcing_agreement_gen', 'sourcing', (int) $r['id']);
+      return ['ok' => true];
+    },
+  ],
   'sourcing.file' => [
     'GET',
     function ($in) {

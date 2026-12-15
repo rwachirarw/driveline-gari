@@ -229,6 +229,7 @@ function sourcing_list(): array
     }
     $r['ref'] = sourcing_ref($r['id'], $r['created_at']);
     $r['agreement_file'] = !empty($r['agreement_file']);
+    $r['agreement_gen'] = agreement_gen_out($r['agreement_gen'] ?? null);
     $r['mileage'] = $r['mileage'] === null ? null : (int) $r['mileage'];
     $later = $r['car_id'] ? $paid[$r['car_id']] ?? 0.0 : 0.0;
     /* Yard owned: the seller has been paid the amount paid at sourcing plus later payments.

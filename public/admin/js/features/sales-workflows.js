@@ -303,6 +303,8 @@ function agreementTerms(s) {
   return `${s.credit_months} monthly instalments of ${KES(s.credit_monthly)}, the first due on ${s.sched && s.sched.dues.length ? fmtD(s.sched.dues[0]) : '__________'}. The logbook stays with the seller until the last instalment is paid.`;
 }
 function agreementModal(s) {
+  // a sale made since 15 Dec 2026 keeps the agreement generated on New Sale: show that one
+  if (s.agreement_gen && typeof agrModal === 'function') return agrModal(s.agreement_gen, { from: 'sale', sub: s.ref || '' });
   const c = car(s.car_id),
     st = S().settings,
     ins = c.inspection || {},

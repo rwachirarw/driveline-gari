@@ -1,0 +1,630 @@
+/* ---------- Sales Agreement generated from a form (Figma, 15 Dec 2026) ---------- */
+/* one A4 page: 210 × 297 mm (794 × 1123 px on screen) */
+.agp {
+  box-sizing: border-box;
+  width: 794px;
+  height: 1123px;
+  padding: 46px 64px 40px;
+  background: #fff;
+  color: #111;
+  font: 13px/1.35 Arial, Helvetica, sans-serif;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.agp .ag-ref {
+  text-align: right;
+  font-size: 10.5px;
+  color: #555;
+}
+.agp .ag-head {
+  text-align: center;
+  margin: 6px 0 14px;
+}
+.agp .ag-head b {
+  display: block;
+  font-size: 34px;
+  letter-spacing: -0.5px;
+  line-height: 1.05;
+}
+.agp .ag-head span {
+  display: block;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 1px;
+  margin-top: 4px;
+}
+.agp .ag-head em {
+  display: block;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 15px;
+  margin-top: 4px;
+}
+.agp .ag-tel {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-bottom: 18px;
+}
+.agp .ag-date {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.agp .ag-date i {
+  font-style: normal;
+}
+.agp .ag-date b {
+  min-width: 170px;
+  border-bottom: 1px solid #333;
+  color: #1e3a8a;
+  padding: 0 4px 1px;
+}
+.agp h4 {
+  margin: 14px 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.agp .ag-box {
+  border: 1.4px solid #333;
+  padding: 10px 16px 12px;
+}
+.agp .ag-r {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  align-items: end;
+  gap: 10px;
+  min-height: 27px;
+}
+.agp .ag-r span {
+  font-size: 12px;
+  padding-bottom: 2px;
+}
+.agp .ag-r b {
+  border-bottom: 1px solid #555;
+  min-height: 18px;
+  padding: 0 4px 2px;
+  color: #1e3a8a;
+  font-weight: 700;
+  font-size: 12px;
+  word-break: break-word;
+}
+.agp .ag-box .ag-r b {
+  margin-right: 90px;
+}
+.agp .ag-r.two span {
+  line-height: 1.25;
+}
+.agp .ag-note {
+  font-size: 10.5px;
+  color: #555;
+  margin: 12px 0 0;
+}
+.agp .ag-foot {
+  margin-top: auto;
+  text-align: center;
+  font-size: 10px;
+  color: #666;
+  line-height: 1.5;
+}
+.agp .ag-h2 {
+  margin-top: 22px;
+}
+.agp .ag-terms {
+  padding: 0 0 0 16px;
+}
+.agp .ag-terms .ag-r {
+  grid-template-columns: 160px 1fr;
+}
+.agp .ag-cond {
+  margin: 0;
+  padding: 0 0 0 0;
+  list-style: none;
+  counter-reset: c;
+  font-size: 11.5px;
+}
+.agp .ag-cond li {
+  counter-increment: c;
+  margin: 0 0 3px;
+}
+.agp .ag-cond li::before {
+  content: counter(c) '. ';
+}
+.agp .ag-sig {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 50px;
+  margin-top: 40px;
+}
+.agp .ag-sig h5 {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.agp .ag-sig .ag-r {
+  grid-template-columns: 100px 1fr;
+  min-height: 30px;
+}
+.agp .ag-stamp {
+  margin: 56px auto 0;
+  text-align: center;
+  font-size: 10.5px;
+  color: #555;
+}
+.agp .ag-stamp i {
+  display: block;
+  width: 170px;
+  height: 110px;
+  border: 1.4px dashed #888;
+  border-radius: 6px;
+  margin: 0 auto 8px;
+}
+
+/* preview pop-up */
+.modal.ag-m {
+  width: min(1080px, calc(100vw - 24px));
+  max-width: none;
+}
+.ag-m .modal-h h3 {
+  font-size: 17px;
+}
+.ag-t {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ag-t > i {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--red, #c8102e);
+  color: #fff;
+  flex: none;
+}
+.ag-t > i svg {
+  width: 20px;
+  height: 20px;
+}
+.ag-t > span {
+  display: flex;
+  flex-direction: column;
+}
+.ag-t small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted, #6b7280);
+}
+.ag-prev {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  background: #eceef2;
+  border-radius: 12px;
+  padding: 14px;
+}
+.ag-prev figure {
+  margin: 0;
+  min-width: 0;
+}
+.ag-prev figcaption {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+.agp-w {
+  --s: 0.5;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  background: #fff;
+}
+.agp-in {
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+  width: 794px;
+}
+.ag-ns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+.ag-n {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid;
+  font-size: 13px;
+}
+.ag-n svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  padding: 3px;
+  color: #fff;
+}
+.ag-n div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ag-n.ok {
+  background: #effaf3;
+  border-color: #bfe8cd;
+}
+.ag-n.ok svg {
+  background: #16a34a;
+}
+.ag-n.warn,
+.ag-n.amber {
+  background: #fff8ec;
+  border-color: #f6d9a8;
+}
+.ag-n.warn svg,
+.ag-n.amber svg {
+  background: #d97706;
+}
+.ag-n.amber span {
+  color: #b91c1c;
+}
+.ag-n.plain {
+  background: #f6f7f9;
+  border-color: var(--line, #e5e7eb);
+}
+.ag-n.plain svg {
+  background: #64748b;
+}
+.ag-next {
+  text-align: center;
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+.ag-m .modal-f {
+  flex-wrap: wrap;
+}
+.ag-m .modal-f .ag-edit {
+  margin-right: auto;
+}
+.ag-m .modal-f .btn.red {
+  min-width: 190px;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .ag-prev,
+  .ag-ns {
+    grid-template-columns: 1fr;
+  }
+  .ag-m .modal-f .btn {
+    flex: 1 1 45%;
+    justify-content: center;
+  }
+  .ag-m .modal-f .ag-edit {
+    margin-right: 0;
+  }
+}
+
+/* status pill: Not added → Awaiting signed copy → Signed */
+.agpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.agpill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.agpill.gray {
+  background: #f1f2f4;
+  color: #6b7280;
+}
+.agpill.amber {
+  background: #fff4dd;
+  color: #b45309;
+}
+.agpill.good {
+  background: #e7f7ed;
+  color: #15803d;
+}
+
+/* the agreement slot on Add Sourced Vehicle (Generate Agreement | Upload signed copy) */
+.sf .agr-lab {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.agr-ready {
+  font-size: 11px;
+  font-weight: 600;
+  color: #15803d;
+  white-space: nowrap;
+}
+.agr-ready.no {
+  color: var(--muted, #6b7280);
+  font-weight: 500;
+}
+.agr-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+.agr-gen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--red, #c8102e);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  outline: 2px dashed transparent;
+  outline-offset: 3px;
+}
+.agr-gen:not(:disabled) {
+  outline-color: var(--red, #c8102e);
+}
+.agr-gen:disabled {
+  background: #e5e7eb;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+.agr-gen svg {
+  width: 17px;
+  height: 17px;
+}
+.agr-two .sdrop,
+.agr-two .sfile {
+  min-height: 40px;
+  margin: 0;
+}
+.agr-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #f6d9a8;
+  background: #fffaf0;
+  border-radius: 8px;
+  padding: 6px 8px 6px 10px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.agr-card.signed {
+  border-color: #bfe8cd;
+  background: #f3fbf6;
+}
+.agr-card > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--red, #c8102e);
+}
+.agr-card .t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.agr-card .t b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agr-card .t small {
+  color: #b45309;
+}
+.agr-card.signed .t small {
+  color: #15803d;
+}
+.agr-card .lnk {
+  border: 0;
+  background: none;
+  color: var(--red, #c8102e);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+.agr-stale {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #b45309;
+}
+@media (max-width: 700px) {
+  .agr-two {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* the Sales Agreement card on New Sale */
+.slagr {
+  margin-top: 18px;
+}
+.slagr .panel-h small {
+  font-weight: 400;
+  margin-left: 12px;
+  opacity: 0.9;
+}
+.slagr-b {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 40px;
+  padding: 14px 18px 18px;
+}
+.slagr-b > div {
+  min-width: 0;
+}
+.slagr h5 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.slagr .comes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+}
+.slagr .comes label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.slagr .comes input {
+  accent-color: var(--red, #c8102e);
+  width: 16px;
+  height: 16px;
+}
+.slagr small.hint2 {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted, #6b7280);
+  margin-top: 6px;
+}
+.slagr .gen-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.slagr .gen-row .agr-gen {
+  padding: 0 22px;
+  min-width: 220px;
+}
+.slagr .agr-card {
+  flex-wrap: wrap;
+}
+.slagr hr {
+  grid-column: 1 / -1;
+  border: 0;
+  border-top: 1px solid var(--line, #e5e7eb);
+  margin: 0;
+}
+.agr-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.agr-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted, #6b7280);
+}
+.agr-steps span i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #eceef2;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+}
+.agr-steps span.on {
+  color: #111;
+  font-weight: 600;
+}
+.agr-steps span.on i {
+  background: var(--red, #c8102e);
+  color: #fff;
+}
+.agr-steps span.done i {
+  background: #16a34a;
+  color: #fff;
+}
+.agr-steps em {
+  flex: 1;
+  min-width: 18px;
+  max-width: 60px;
+  border-top: 1px dashed #cbd0d8;
+}
+@media (max-width: 900px) {
+  .slagr-b {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* printing the agreement: two A4 pages */
+@media print {
+  #print-root .agdoc .agp {
+    width: 210mm;
+    height: 296mm;
+    padding: 12mm 17mm 10mm;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #print-root .agdoc .agp:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
+.newtag {
+  display: inline-block;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--red, #c8102e);
+  background: #fde8ea;
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.agr-two.has {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+/* the pop-up header is red in this app */
+.ag-t > i {
+  background: #fff;
+  color: var(--red, #c8102e);
+}
+.ag-t small {
+  color: rgba(255, 255, 255, 0.85);
+}
+.ag-prev figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.agp-w {
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .agr-card {
+    flex-wrap: wrap;
+  }
+  .agr-card .t {
+    flex: 1 1 calc(100% - 30px);
+  }
+  .agr-card .lnk {
+    padding: 4px 6px;
+  }
+}

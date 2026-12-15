@@ -140,3 +140,26 @@ function client_ip(): string
 {
   return substr((string) ($_SERVER['REMOTE_ADDR'] ?? 'cli'), 0, 64);
 }
+
+/** The generated Sales Agreement sent by the form: its filled-in values, checked and as JSON. */
+function agreement_gen_in(array $in): string
+{
+  $d = $in['data'] ?? null;
+  if (!is_array($d) || empty($d['seller']) || empty($d['buyer']) || empty($d['vehicle'])) {
+    fail('The agreement details are missing. Generate the agreement again.');
+  }
+  $json = json_encode($d, JSON_UNESCAPED_UNICODE);
+  if ($json === false || strlen($json) > 30000) {
+    fail('The agreement is too long to save.');
+  }
+  return $json;
+}
+/** The stored agreement as an array for the browser, or null. */
+function agreement_gen_out(?string $json): ?array
+{
+  if (!$json) {
+    return null;
+  }
+  $d = json_decode($json, true);
+  return is_array($d) ? $d : null;
+}

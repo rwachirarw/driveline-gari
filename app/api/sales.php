@@ -79,6 +79,20 @@ return [
       return ['ok' => true];
     },
   ],
+  /* The agreement generated from New Sale (Figma, 15 Dec 2026): kept so it can be printed again. */
+  'sales.agreement_gen' => [
+    'POST',
+    function ($in) {
+      require_user();
+      $s = row('SELECT id FROM sales WHERE id = ? AND voided_at IS NULL', [int_in($in, 'id')]);
+      if (!$s) {
+        fail('Sale not found.', 404);
+      }
+      update('sales', ['agreement_gen' => agreement_gen_in($in)], 'id = ?', [$s['id']]);
+      audit('sale_agreement_gen', 'sale', (int) $s['id']);
+      return ['ok' => true];
+    },
+  ],
   'sales.file' => [
     'GET',
     function ($in) {

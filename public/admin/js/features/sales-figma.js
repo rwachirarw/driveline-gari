@@ -320,6 +320,7 @@ function slForm() {
       if (x && x.d) {
         ui.sl.d = { ...ui.sl.d, ...x.d };
         ui.sl.car = x.car && car(x.car) && slSellable(car(x.car)) ? x.car : null;
+        ui.sl.agr = ui.sl.car && x.agr ? x.agr : null;
         ui.sl.restored = true;
       }
     } catch (e) {}
@@ -389,7 +390,7 @@ function viewSalesNew() {
           : `<div class="slbal ok"><span>Balance Due</span><small>Auto-calculated</small><b>KES 0</b><em class="pill good">Fully Paid</em></div>`,
     fileCard = f.file
       ? `<div class="sfile">${IC.doc}<b>${esc(f.file.name)}</b><span>${srcMB(f.file.size)}</span><button type="button" class="btn sm" data-pick>${IC.upload} Replace</button></div>`
-      : `<div class="sdrop tall" data-pick>${IC.upload}<span>Drag &amp; drop the signed agreement${d.type === 'bank' ? ' and financer offer letter' : ''}</span><b class="btn sm red-o">${IC.upload} Choose File</b></div>`;
+      : `<div class="sdrop" data-pick>${IC.upload}<span>Upload signed copy (photo or scan)${d.type === 'bank' ? ' with the financer offer letter' : ''} · <u>browse</u></span></div>`;
   const status = c
     ? `<div class="cst"><b>Current Status</b>${invPill(stage === 'attention' ? 'pending' : stage, 'big')}<small>${c.status === 'reserved' && c.reserved_for ? `For ${esc(c.reserved_for)}${c.reserved_until ? ` until ${srcDate(c.reserved_until)}` : ''}` : `${c.location === 'offsite' ? 'Offsite' : 'In yard'} · ${pl(invDays(c) || 0, 'day')} in stock`}</small></div>`
     : `<div class="cst"><b>Current Status</b><span class="pill gray big">Not selected</span><small>Only Available or Reserved cars</small></div>`;
@@ -424,8 +425,10 @@ function viewSalesNew() {
           ${inp('buyer_id_no', 'National ID', 'Enter national ID', 1, 'inputmode="numeric"')}
           ${inp('buyer_kra', 'KRA PIN', cust && !cust.kra ? 'Needed before logbook transfer' : 'Enter KRA PIN', 0, 'maxlength="11" autocapitalize="characters"')}
           ${cust && !cust.kra && !d.buyer_kra ? '<small class="ferr2">Missing on profile, add it here</small>' : ''}
+          ${inp('buyer_postal', 'P.O. Box <i class="newtag">NEW</i>', 'e.g. 5560-30100, Eldoret')}
           ${inp('buyer_email', 'Email', 'name@example.com', 0, 'type="email"')}
           ${inp('buyer_address', 'Physical Address', 'e.g. Elgon View, Eldoret')}
+          <small class="muted">P.O. Box is used on the agreement</small>
         </div></div>
         <div class="panel rh">${panelH(IC.tag, 'Sale & Pricing')}<div class="ipb">
           <div class="sg2"><label class="sf" data-k="date"><span>Sale Date <i class="req">*</i></span><input type="date" name="date" value="${esc(d.date)}" max="${S().today}"></label>
@@ -448,10 +451,11 @@ function viewSalesNew() {
                  <div class="sg2"><label class="sf" data-k="method"><span>Method <i class="req">*</i></span><select name="method">${opts(SL_METHODS, d.method)}</select></label>
                  ${inp('reference', d.method === 'mpesa' ? 'M-Pesa Code' : 'Reference No.', d.method === 'cash' ? 'Optional' : 'e.g. SKR4H7Q2LM', d.method !== 'cash', 'autocapitalize="characters"')}</div>
                  ${balBox}
-                 <div class="sf" data-k="agreement"><span>${d.type === 'bank' ? 'Sale Agreement &amp; Finance Letter' : 'Sale Agreement'} <i class="req">*</i></span>${fileCard}<input type="file" id="slFile" accept="application/pdf,image/jpeg,image/png" hidden></div>`
+                 <small class="muted">Deposit and balance go on the agreement in figures and words.</small>`
           }
         </div></div>
       </div>
+      ${slAgrCard(f, x, fileCard)}
       <div class="err" id="slErr"></div>
       <div class="src-acts plain"><button type="button" class="btn big" id="slCancel">${IC.back} Cancel</button><span class="grow"></span>
         <small class="muted slnote">${locked || !d.buyer_name ? 'Complete Sale unlocks once the vehicle, customer and price are filled in.' : `Completing marks ${esc(c.plate)} as Sold and creates the logbook handover task.`}</small>
@@ -459,6 +463,105 @@ function viewSalesNew() {
     </form>`,
     bind: bindSalesNew,
   };
+}
+/* ---------- Sales Agreement card (Figma, 15 Dec 2026) ----------
+   Generate the agreement from this sale, print and sign it, then attach the signed copy. */
+const SL_COMES = [
+  ['comes_spare', 'spare', 'Spare tyre', 'spare_wheel'],
+  ['comes_jack', 'jack', 'Jack', ''],
+  ['comes_spanner', 'spanner', 'Wheel spanner', 'wheel_spanner'],
+];
+/** What comes with the car: as ticked, else what the inspection found. */
+function slComes(f) {
+  const ins = (f.car && car(f.car) && car(f.car).inspection) || {},
+    o = {};
+  SL_COMES.forEach(([k, key, , from]) => (o[key] = f.d[k] !== undefined ? f.d[k] === '1' : !!(from && /^(yes|available|ok|good|present)/i.test(String(ins[from] || '')))));
+  return o;
+}
+const slAgrReady = (f, x) => !!(x.c && f.d.buyer_name && x.price);
+function slAgrData(f) {
+  const d = f.d,
+    x = slFigures(f);
+  return agrFromSale({
+    ref: slNextRef(),
+    date: d.date,
+    car: x.c,
+    buyer_name: d.buyer_name,
+    buyer_postal: d.buyer_postal,
+    buyer_phone: d.buyer_phone,
+    buyer_id_no: d.buyer_id_no,
+    price: x.price,
+    deposit: x.now + x.dep,
+    balance: d.type === 'bank' ? Math.max(0, x.price - x.now - x.dep) : x.bal,
+    type: d.type,
+    months: x.months,
+    monthly: x.monthly,
+    first_due: d.first_due || slNextMonth(d.date),
+    bank: d.bank,
+    finance_ref: d.finance_ref,
+    balance_due: d.balance_due,
+    comes: slComes(f),
+  });
+}
+function slAgrCard(f, x, fileCard) {
+  const ready = slAgrReady(f, x),
+    comes = slComes(f),
+    file = !!f.file,
+    stale = f.agr && ready && agrKey({ ...slAgrData(f), ref: f.agr.ref }) !== agrKey(f.agr),
+    step = file ? 3 : f.agr && f.agr.printed_at ? 2 : f.agr ? 1 : 0,
+    st = (n, t) => `<span class="${step >= n ? (step > n || n === 3 ? 'done' : 'on') : ''}"><i>${step > n || (n === 3 && step === 3) ? '✓' : n}</i>${t}</span>`;
+  return `<div class="panel rh slagr">${panelH(IC.doc, 'Sales Agreement <small>Generate it from this sale, print and sign, then attach the signed copy.</small>')}
+    <div class="slagr-b">
+      <div><h5>Comes with the car</h5><div class="comes">${SL_COMES.map(([k, key, label]) => `<label><input type="checkbox" name="${k}" ${comes[key] ? 'checked' : ''}> ${label}</label>`).join('')}</div>
+        <small class="hint2">Prints on the “Spare tyres, jack, wheel spanner” line</small></div>
+      <div><h5>Agreement status</h5><div class="agr-steps">${st(1, 'Generated')}<em></em>${st(2, 'Printed &amp; signed')}<em></em>${st(3, 'Signed copy attached')}</div></div>
+      <hr>
+      <div><h5>1. Agreement (generated)</h5><div class="gen-row">${
+        f.agr
+          ? `<div class="agr-card ${file ? 'signed' : ''}">${IC.doc}<span class="t"><b>Sales Agreement · ${esc(f.agr.ref || '')}</b><small>${file ? 'Signed copy attached' : f.agr.printed_at ? 'Printed · awaiting signed copy' : 'Generated · print it for signing'}</small></span><button type="button" class="lnk" id="slAgrV">View</button><button type="button" class="lnk" id="slAgrP">Print</button><button type="button" class="lnk" id="slAgrG" ${ready ? '' : 'disabled'}>Regenerate</button></div>`
+          : `<button type="button" class="agr-gen" id="slAgrG" ${ready ? '' : 'disabled'}>${IC.doc} Generate Agreement</button>${ready ? '<small class="agr-ready">✓ Customer, vehicle and prices filled</small>' : '<small class="agr-ready no">Unlocks once the customer, vehicle and selling price are filled in</small>'}`
+      }</div>${stale ? `<div class="agr-stale">${IC.info} The sale changed after the agreement was generated. Click Regenerate and print the new copy.</div>` : ''}</div>
+      <div data-k="agreement"><h5>2. Signed copy</h5>${fileCard}<input type="file" id="slFile" accept="application/pdf,image/jpeg,image/png" hidden>
+        <small class="hint2">PDF, JPG or PNG · max 10 MB · already signed on paper? Upload it here</small></div>
+    </div></div>`;
+}
+function slAgrBind(f, again, err) {
+  $$('[name^="comes_"]').forEach((el) => (el.onchange = again));
+  const g = $('#slAgrG');
+  if (g)
+    g.onclick = () => {
+      slCollect(f);
+      const x = slFigures(f);
+      if (!slAgrReady(f, x)) return err('Fill in the customer, vehicle and selling price first.');
+      const data = slAgrData(f);
+      err('');
+      agrModal(data, {
+        from: 'sale',
+        sub: `Filled in from this sale · ${[x.c.plate, x.c.make, x.c.model].filter(Boolean).join(' ')} · buyer ${f.d.buyer_name}`,
+        attachLabel: 'Attach to Sale',
+        onPrinted: (dd) => {
+          if (f.agr === dd) again();
+        },
+        onAttach: async (dd) => {
+          f.agr = dd;
+          again();
+          toast('Agreement attached. Print it, sign, then upload the signed copy.');
+        },
+      });
+    };
+  if ($('#slAgrV'))
+    $('#slAgrV').onclick = () =>
+      agrModal(f.agr, {
+        from: 'sale',
+        sub: `Attached to this sale · ${f.agr.ref || ''}`,
+        onPrinted: () => again(),
+      });
+  if ($('#slAgrP'))
+    $('#slAgrP').onclick = () => {
+      f.agr.printed_at = f.agr.printed_at || agrStamp();
+      again();
+      agrPrint(f.agr);
+    };
 }
 const slNextMonth = (d) => {
   const x = D(d || S().today);
@@ -471,6 +574,11 @@ function slCollect(f) {
       if (el.checked) f.d[el.name] = el.value;
       return;
     }
+    if (el.type === 'checkbox') {
+      f.d[el.name] = el.checked ? '1' : '';
+      return;
+    }
+    if (el.type === 'file') return;
     let v = el.value.trim();
     if (['price', 'amount', 'finance_amount'].includes(el.name)) v = slMoney(v);
     if (['buyer_kra', 'reference'].includes(el.name)) v = v.toUpperCase();
@@ -486,6 +594,7 @@ function slPickCustomer(f, cu) {
     buyer_kra: cu.kra || '',
     buyer_email: cu.email || '',
     buyer_address: [cu.address, cu.town].filter(Boolean).join(', '),
+    buyer_postal: cu.postal || '',
   });
 }
 function bindSalesNew() {
@@ -568,6 +677,7 @@ function bindSalesNew() {
     el.addEventListener('change', again);
   });
   $$('[name="buyer_name"], [name="bank"]').forEach((el) => el.addEventListener('change', () => slCollect(f)));
+  slAgrBind(f, again, err);
   const fileIn = $('#slFile');
   if (fileIn) {
     const take = (file) => {
@@ -581,7 +691,8 @@ function bindSalesNew() {
     $$('[data-pick]').forEach((b) => (b.onclick = () => fileIn.click()));
     fileIn.onchange = (e) => take(e.target.files[0]);
     const slot = $('[data-k="agreement"]');
-    slot.addEventListener('dragover', (e) => e.preventDefault());
+    if (slot) slot.addEventListener('dragover', (e) => e.preventDefault());
+    if (slot)
     slot.addEventListener('drop', (e) => {
       e.preventDefault();
       take(e.dataTransfer.files[0]);
@@ -594,7 +705,7 @@ function bindSalesNew() {
   $('#slDraft').onclick = () => {
     slCollect(f);
     try {
-      localStorage.setItem(slDraftKey(), JSON.stringify({ car: f.car, d: f.d }));
+      localStorage.setItem(slDraftKey(), JSON.stringify({ car: f.car, d: f.d, agr: f.agr || null }));
       toast('Draft saved on this device. Open New Sale to continue it.');
     } catch (x) {
       err('This browser could not keep the draft.');
@@ -616,7 +727,7 @@ function bindSalesNew() {
     if (d.type === 'bank' && !num(slMoney(d.finance_amount))) need.push('the loan amount');
     if (x.now && d.method !== 'cash' && !d.reference) need.push(d.method === 'mpesa' ? 'the M-Pesa code' : 'the reference number');
     if (d.type === 'cash' && x.bal && !d.balance_due) need.push('the date the balance is due');
-    if (!f.file) need.push('the signed sale agreement');
+    if (!f.file && !f.agr) need.push('the sales agreement (generate it, or upload a copy signed on paper)');
     if (need.length) return err(`Please add ${need.join(', ')}.`);
     if (dupBlocked(root)) return err(esc(dupBlocked(root)));
     if (x.now + x.dep > x.price) return err('The amount paid is more than the selling price.');
@@ -632,6 +743,7 @@ function bindSalesNew() {
         buyer_kra: d.buyer_kra,
         buyer_email: d.buyer_email,
         buyer_address: d.buyer_address,
+        buyer_postal: d.buyer_postal,
         price: x.price,
         type: d.type,
         amount: x.now || '',
@@ -649,6 +761,13 @@ function bindSalesNew() {
         finance_officer_phone: d.finance_officer_phone,
         balance_due: d.type === 'cash' && x.bal ? d.balance_due : '',
       });
+      if (f.agr) {
+        try {
+          await API.post('sales.agreement_gen', { id: res.sale_id, data: { ...f.agr, ref: res.ref || f.agr.ref } });
+        } catch (u) {
+          toast('The sale was saved, but the generated agreement was not kept: ' + u.message, true);
+        }
+      }
       if (f.file) {
         const fd = new FormData();
         fd.append('id', res.sale_id);
@@ -847,7 +966,8 @@ function viewSalesView() {
           ${next ? `<div class="slpay next ${next.late ? 'late' : ''}"><i>${IC.clock}</i><div><b>Installment ${next.n} of ${ins.length}</b><span>Due ${srcDate(next.due)}</span><small>${next.paid ? `${esc(KES(next.paid))} paid` : 'Not paid yet'}</small></div><strong>${esc(KES(next.amt - next.paid))}</strong></div>` : ''}
           ${row('Balance outstanding', `<span class="${owe ? 'r' : 'g'}">${esc(KES(s.balance))}</span>`, 'big')}
           <h4 class="vsub">Documents</h4>
-          ${s.agreement_file ? `<div class="dfile"><i class="ftag">PDF</i><div><b>${esc(s.agreement_name || 'Sale agreement')}</b><span>${s.agreement_size ? srcMB(s.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sales.file&id=${s.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a><a class="ib" href="api/?r=sales.file&id=${s.id}&download=1" title="Download">${IC.dl}</a></div>` : `<div class="dfile none"><span>No signed agreement uploaded.</span><button type="button" class="btn sm red-o" id="svAg">${IC.upload} Upload</button><input type="file" id="svAgF" accept="application/pdf,image/jpeg,image/png" hidden></div>`}
+          ${s.agreement_gen ? `<div class="dfile"><i class="ftag">DOC</i><div><b>Sales Agreement (generated)</b><span>${agrPill(s.agreement_gen, s.agreement_file)} · ${esc(agrWhen(s.agreement_gen.generated_at))}</span></div><button type="button" class="ib" id="svGenV" title="View" aria-label="View the generated agreement">${IC.eye}</button><button type="button" class="ib" id="svGenP" title="Print" aria-label="Print the generated agreement">${IC.print}</button></div>` : ''}
+          ${s.agreement_file ? `<div class="dfile"><i class="ftag">PDF</i><div><b>${esc(s.agreement_name || 'Sale agreement')}</b><span>${s.agreement_size ? srcMB(s.agreement_size) : ''}</span></div><a class="ib" href="api/?r=sales.file&id=${s.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a><a class="ib" href="api/?r=sales.file&id=${s.id}&download=1" title="Download">${IC.dl}</a></div>` : `<div class="dfile none"><span>${s.agreement_gen ? 'Awaiting the signed copy.' : 'No signed agreement uploaded.'}</span><button type="button" class="btn sm red-o" id="svAg">${IC.upload} Upload</button><input type="file" id="svAgF" accept="application/pdf,image/jpeg,image/png" hidden></div>`}
           ${s.payments.filter((p) => p.has_proof).map((p) => `<div class="dfile"><i class="ftag">${/\.pdf$/i.test(p.proof_name || '') ? 'PDF' : 'IMG'}</i><div><b>${esc(p.proof_name || 'Proof of payment')}</b><span>${esc(p.ref)}</span></div><a class="ib" href="api/?r=payments.file&id=${p.id}" target="_blank" rel="noopener" title="View">${IC.eye}</a></div>`).join('')}
         </div></div>
       </div>
@@ -862,6 +982,8 @@ function viewSalesView() {
           e.preventDefault();
           if (typeof custOpen === 'function') custOpen(cu.id);
         };
+      if ($('#svGenV')) $('#svGenV').onclick = () => agrModal(s.agreement_gen, { from: 'sale', sub: `${s.ref} · ${[c.plate, c.make, c.model].filter(Boolean).join(' ')}` });
+      if ($('#svGenP')) $('#svGenP').onclick = () => agrPrint(s.agreement_gen);
       if ($('#svAg')) {
         $('#svAg').onclick = () => $('#svAgF').click();
         $('#svAgF').onchange = async (e) => {

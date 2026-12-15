@@ -147,6 +147,7 @@ function customer_for_sale(array $in, array $u): int
     'kra' => ($k = str_in($in, 'buyer_kra', 30)) ? strtoupper($k) : null,
     'email' => str_in($in, 'buyer_email', 120),
     'address' => str_in($in, 'buyer_address', 160),
+    'postal' => str_in($in, 'buyer_postal', 60),
   ];
   $c = $id ? row('SELECT * FROM customers WHERE id = ? AND deleted_at IS NULL', [$id]) : null;
   // an existing customer: same National ID, else same phone and same name

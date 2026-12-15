@@ -107,7 +107,8 @@ function viewSetProfile() {
         ${inp('address', 'Physical Address', 'e.g. Eldoret–Nakuru Highway, Eldoret', 1)}
         <div class="sg2">${inp('town', 'Town', 'Eldoret', 1)}<label class="sf"><span>County <i class="req">*</i></span><select name="county" ${setRO() ? 'disabled' : ''}>${opts(KE_COUNTIES, p.county)}</select></label></div>
         <div class="sg2">${inp('kra', 'KRA PIN', 'e.g. P052218843K', 1, 'autocapitalize="characters"')}${inp('reg_no', 'Business Reg. No.', 'e.g. PVT-7XUY2Q9')}</div>
-        ${inp('hours', 'Opening Hours', 'Mon – Sat, 8:00 AM – 6:00 PM')}
+        <div class="sg2">${inp('po_box', 'P.O. Box', 'e.g. 2011-30100, Eldoret')}${inp('hours', 'Opening Hours', 'Mon – Sat, 8:00 AM – 6:00 PM')}</div>
+        <small class="muted">The P.O. Box is printed for the yard on the Sales Agreement.</small>
       </div></div>
       <div class="panel rh">${panelH(IC.office, 'Payment Accounts')}<div class="ipb">
         <div class="setsw"><span><i class="dotc g"></i><b>M-Pesa</b></span>${setToggle('mpesa_on', p.mpesa_on, setRO())}</div>
