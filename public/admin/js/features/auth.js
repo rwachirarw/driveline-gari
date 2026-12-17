@@ -151,7 +151,8 @@ function viewSignIn() {
       <form id="lf" autocomplete="on"><label class="lg-in">${IC.mail}<input type="email" id="le" autocomplete="username" placeholder="Email" aria-label="Email" required></label>
         <label class="lg-in">${IC.lock}<input type="password" id="lp" autocomplete="current-password" placeholder="Password" aria-label="Password" required><button type="button" class="lg-eye" id="lpEye" aria-label="Show password">${IC.eye}</button></label>
         <div class="lg-row"><label class="lg-ck"><input type="checkbox" id="lr"> Remember me for 7 days</label><a href="#" id="lgForgot">Forgot password?</a></div>
-        ${ui.loginOk ? `<div class="lg-ok" role="status">${IC.check} ${esc(ui.loginOk)}</div>` : ''}<div class="err" id="lerr" role="alert">${esc(ui.loginMsg || '')}</div><button class="btn red lg-btn">Login</button></form></div>
+        ${ui.loginOk ? `<div class="lg-ok" role="status">${IC.check} ${esc(ui.loginOk)}</div>` : ''}<div class="err" id="lerr" role="alert">${esc(ui.loginMsg || '')}</div><button class="btn red lg-btn">Login</button></form>
+      <p class="lg-help"><a href="#" id="lgHelp">${IC.help} Need help? Contact support</a></p></div>
     <div class="lg-pow">${POWERED}</div></div>`;
 }
 function bindLogin() {
@@ -162,6 +163,10 @@ function bindLogin() {
     p.type = show ? 'text' : 'password';
     $('#lpEye').innerHTML = show ? IC.eyeOff : IC.eye;
     $('#lpEye').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  };
+  $('#lgHelp').onclick = (e) => {
+    e.preventDefault();
+    helpModal();
   };
   $('#lgForgot').onclick = (e) => {
     e.preventDefault();
