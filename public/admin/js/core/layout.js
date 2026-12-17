@@ -169,7 +169,7 @@ function render() {
       <header class="topbar"><button type="button" class="burger" id="burger" aria-label="Open menu" aria-controls="side" aria-expanded="false"><i></i><i></i><i></i></button><div class="userbox"><div class="dd"><button class="bell" id="bell" aria-label="Alerts">${IC.bell}${al.length ? `<i>${al.length}</i>` : ''}</button>
           <div class="dd-menu" id="bellM" hidden>${al.length ? al.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('') : '<span class="muted">Nothing needs attention.</span>'}</div></div>
         <div class="dd"><button class="me" id="meB"><span class="avatar">${initials(App.me.name)}</span><span class="me-n"><b>${esc(App.me.name.split(' ')[0])}</b><small>${roleName}</small></span>${IC.chevD}</button>
-          <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="chpw">Change password</a><a href="#" id="logout">Log out</a></div></div></div></header>
+          <div class="dd-menu" id="meM" hidden><div class="me-h"><b>${esc(App.me.name)}</b><span>${{ owner: 'Owner', manager: 'Manager', sales: 'Sales' }[App.me.role]}</span></div><a href="#" id="meHelp">Help &amp; support</a><a href="#" id="chpw">Change password</a><a href="#" id="logout">Log out</a></div></div></div></header>
       <div class="page">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="#/${nav[0][0]}">${IC.home}Home</a>${grp ? `<span>›</span><a href="#/${grp[0]}">${esc(grp[1])}</a>` : ''}${(V.crumbs || []).map(([k, l]) => `<span>›</span><a href="#/${k}">${esc(l)}</a>`).join('')}<span>›</span><b>${V.crumb || V.title}</b></nav>
         <div class="page-h"><span class="page-ic">${V.icon || (cur && cur[2]) || IC.car}</span><div class="page-t"><h1>${V.title}${V.badge || ''}</h1><p>${V.sub || ''}</p></div>${V.head ? `<div class="page-tools">${V.head}</div>` : ''}</div>
@@ -226,6 +226,11 @@ function render() {
     App.S = null;
     history.replaceState(null, '', location.pathname);
     render();
+  };
+  $('#meHelp').onclick = (e) => {
+    e.preventDefault();
+    $('#meM').hidden = true;
+    helpModal();
   };
   $('#chpw').onclick = (e) => {
     e.preventDefault();
@@ -315,3 +320,26 @@ function tblLabels(root = document) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
+
+/* ---------- Help & support: who to contact at Shilingi Labs (as on the salon system, 17 Dec 2026) ---------- */
+const SUPPORT = { name: 'Felister', company: 'Shilingi Labs', phone: '0723 910 612', intl: '254723910612', email: 'info@shilingilabs.co.ke', hours: '8:00 AM – 5:00 PM' };
+function helpModal() {
+  const roles = { owner: 'Owner', manager: 'Manager', sales: 'Sales' },
+    who = App.me ? `${App.me.name} (${roles[App.me.role] || App.me.role})` : '',
+    page = App.me ? (($('.page-t h1') || {}).textContent || '').trim() : 'Login',
+    msg = `Hello ${SUPPORT.name}, I need help with the ${App.business} system.${who ? `\nI am ${who}.` : ''}${page ? `\nPage: ${page}` : ''}\nProblem: `,
+    wa = `https://wa.me/${SUPPORT.intl}?text=${encodeURIComponent(msg)}`,
+    mail = `mailto:${SUPPORT.email}?subject=${encodeURIComponent(`${App.business}: help needed`)}&body=${encodeURIComponent(msg)}`;
+  modal(
+    `<span class="hp-t">${IC.help}<span><b>Help &amp; support</b><small>${SUPPORT.company} · developers of this system</small></span></span>`,
+    `<p class="hp-lead">Stuck, or something not working? Reach out to <b>${SUPPORT.name}</b> at ${SUPPORT.company}.</p>
+    <div class="hp-list">
+      <a class="hp-c" href="tel:+${SUPPORT.intl}"><span class="hp-ic blue">${IC.phone}</span><span><small>Call</small><b>${SUPPORT.phone}</b></span>${IC.chevR}</a>
+      <a class="hp-c" href="${wa}" target="_blank" rel="noopener"><span class="hp-ic green">${IC.chat}</span><span><small>WhatsApp</small><b>${SUPPORT.phone}</b></span>${IC.chevR}</a>
+      <a class="hp-c" href="${mail}"><span class="hp-ic amber">${IC.mail}</span><span><small>Email</small><b>${SUPPORT.email}</b></span>${IC.chevR}</a>
+      <div class="hp-c hp-h"><span class="hp-ic grey">${IC.clock}</span><span><small>Support hours</small><b>${SUPPORT.hours}</b></span></div>
+    </div>
+    <div class="hp-note">${IC.info}<span>To help us fix it fast, say which page you were on and what you were doing. A screenshot helps. Never share your password: we will never ask for it.</span></div>`,
+    [{ label: 'Close', cls: 'ghost' }]
+  );
+}
